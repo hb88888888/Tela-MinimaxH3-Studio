@@ -1,0 +1,46 @@
+# 上游 sfumato-ai/tela 二进制与资产（用户自行从官方 Releases 获取，严禁提交）
+bin/
+assets/
+include/
+lib/
+presets/
+tela-windows-x86_64/
+tela-windows-x86_64*/
+
+# 本地运行时与嵌入式 Python
+python_embeded/
+venv/
+.venv/
+
+# 本地配置、生成产物与缓存（studio_config.json 可能包含用户 API Key）
+studio_config.json
+outputs/
+models/
+dist_fan_bundle/
+
+# Python 字节码与临时文件
+__pycache__/
+*.py[cod]
+*.log
+*.zip
+*.7z
+*.safetensors
+*.mp4
+*.mov
+*.mkv
+*.png
+*.jpg
+*.jpeg
+*.webp
+.DS_Store
+Thumbs.db
+
+# README 截图是仓库资产，需豁免上面的 *.png 排除规则
+!screenshots/
+!screenshots/*.png
+
+# 审核用草稿，不进仓库
+README.draft.md
+README.md.new
+README.preview.html
+RELEASE_NOTES.draft.md
