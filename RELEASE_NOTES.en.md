@@ -91,8 +91,10 @@ If you need those professional features, use the original repository directly; t
 
 Same as the original: download this repository, put `studio/` and `启动Tela创作中台.bat` into the extracted tela directory (next to `bin`), double-click the bat to launch, and follow the wizard on first run. See [README.md](./README.md).
 
-## 3. Credits and license
+## 3. Contributors, credits and license
 
+- [panxxpan](https://github.com/panxxpan) — original author of the frontend interface; this fork is based on their [Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio).
+- [hb88888888](https://github.com/hb88888888) — maintainer of this fork.
 - Frontend based on [panxxpan/Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio)
 - Engine from [sfumato-ai/tela](https://github.com/sfumato-ai/tela), model based on MiniMax-H3
 - License: [Source-Available Community License v1.0](./LICENSE)

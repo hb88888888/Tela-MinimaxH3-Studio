@@ -109,6 +109,13 @@ Tela- MInimaxH3 - Studio 是一个**纯本地运行**的 AI 视频 / 图片创�
 
 ---
 
+## 贡献者
+
+- [panxxpan](https://github.com/panxxpan) — 前端界面原始作者，本分支基于其 [Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio) 开发。
+- [hb88888888](https://github.com/hb88888888) — 本分支维护者。
+
+---
+
 ## 许可
 
 [Source-Available Community License v1.0](./LICENSE)。个人非商业使用免费；年营收或累计融资达到 100 万美元的组织需要商业授权；再分发请保留协议并注明改动。

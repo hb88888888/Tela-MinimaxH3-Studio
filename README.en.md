@@ -109,6 +109,13 @@ Generated files are in `outputs\` under the tela directory; click "📂 作品�
 
 ---
 
+## Contributors
+
+- [panxxpan](https://github.com/panxxpan) — original author of the frontend interface; this fork is based on their [Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio).
+- [hb88888888](https://github.com/hb88888888) — maintainer of this fork.
+
+---
+
 ## License
 
 [Source-Available Community License v1.0](./LICENSE). Free for personal, non-commercial use. Organizations with annual revenue or cumulative funding of USD 1 million or more need a commercial license. Redistribution must keep the license and mark changes.
