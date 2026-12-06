@@ -19,18 +19,21 @@ from mcp.server.fastmcp import FastMCP
 BASE_URL = os.environ.get("TELA_STUDIO_URL", "http://127.0.0.1:17860").rstrip("/")
 HTTP_TIMEOUT = 20
 WAIT_DEFAULT = int(os.environ.get("TELA_MCP_WAIT_DEFAULT", "420"))
+# 来源标识：所有经本 MCP 桥接发出的请求都带此头，中台据此把任务标记为
+# 「MCP 触发」而非「本地触发」。与本仓 tela_mcp_bridge.py 保持一致。
+REQUEST_HEADERS = {"X-Tela-Source": "mcp"}
 
 mcp = FastMCP("Tela Studio")
 
 
 def _get(path: str) -> Dict[str, Any]:
-    resp = requests.get(BASE_URL + path, timeout=HTTP_TIMEOUT)
+    resp = requests.get(BASE_URL + path, headers=REQUEST_HEADERS, timeout=HTTP_TIMEOUT)
     resp.raise_for_status()
     return resp.json()
 
 
 def _post(path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-    resp = requests.post(BASE_URL + path, json=payload, timeout=HTTP_TIMEOUT)
+    resp = requests.post(BASE_URL + path, json=payload, headers=REQUEST_HEADERS, timeout=HTTP_TIMEOUT)
     resp.raise_for_status()
     return resp.json()
 

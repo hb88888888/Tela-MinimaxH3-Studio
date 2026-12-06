@@ -1,3 +1,5 @@
+![Tela Studio Creation Studio](./screenshots/hero-banner.png)
+
 # Tela - MiniMax H3 - Studio
 
 [中文](./README.md)
@@ -6,9 +8,10 @@ Tela - MiniMax H3 - Studio is a **fully local** AI video / image creation studio
 
 > 🙏 **Credits**: The frontend interface is based on the project by [panxxpan/Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio). Thanks to the original author.
 
-This repository contains only the interface code: the `studio/` folder and `启动Tela创作中台.bat`. The tela main program, CUDA runtime and models are not included.
+There are two ways to use this project:
 
-Download the tela main program from <https://github.com/sfumato-ai/tela>.
+- **Portable build (recommended for end users)**: download `tela-studio-x.x.x-x64.zip` from [Releases](https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases), extract it and double-click `tela studio.exe` in the root folder. No installation, no registry changes. The bundle already includes the Tela main program and CUDA runtime, but **not the models** (prepare those yourself, usually tens of GB) and not Python (a portable copy is downloaded on first launch). The `outputs/` library sits in the extraction root, next to the exe.
+- **Source build (for developers)**: this repository contains only the interface code `studio/` and `启动Tela创作中台.bat`. Download the Tela main program and CUDA runtime from <https://github.com/sfumato-ai/tela> and assemble them yourself.
 
 > This is an unofficial third-party project and is not affiliated with Sfumato AI or MiniMax.
 
@@ -20,25 +23,69 @@ Download the tela main program from <https://github.com/sfumato-ai/tela>.
 | :-------------------------------------------------: | :-------------------------------------------------: |
 | ![Image generation](./screenshots/image-generation.png) | ![Video generation](./screenshots/video-generation.png) |
 
-|                 🗂️ Library                 |                  🔍 Work Detail                  |
-| :--------------------------------------: | :---------------------------------------------: |
-| ![Library](./screenshots/library.png) | ![Work detail](./screenshots/work-detail.png) |
+|                  📋 Task Queue                  |                 🗂️ Library                 |
+| :-------------------------------------------: | :--------------------------------------: |
+| ![Task queue](./screenshots/task-queue.png) | ![Library](./screenshots/library.png) |
 
-|                 🧭 Setup Wizard                 |             📖 Guide & Prompt Book             |
+|                  🔍 Work Detail                  |                🧭 Setup Wizard                |
+| :-------------------------------------------: | :---------------------------------------: |
+| ![Work detail](./screenshots/work-detail.png) | ![Setup wizard](./screenshots/setup-wizard.png) |
+
+|                  ☀️ Light Theme                  |                  🌙 Dark Theme                  |
 | :-------------------------------------------: | :-------------------------------------------: |
-| ![Setup wizard](./screenshots/setup-wizard.png) | ![Guide](./screenshots/guide.png) |
+| ![Light theme](./screenshots/theme-light.png) | ![Dark theme](./screenshots/theme-dark.png) |
+
+|              ⚙️ Settings & MCP Config              |             📖 Guide & Prompt Book             |
+| :-------------------------------------------: | :---------------------------------: |
+| ![MCP settings](./screenshots/settings-mcp.png) | ![Guide](./screenshots/guide.png) |
+
+|                  📊 Performance Monitor                  |
+| :-------------------------------------------: |
+| ![Performance monitor](./screenshots/performance-monitor.png) |
 
 ---
 
 ## Key Features
 
-### Three Creation Modules
+### Core Modules
 
-| Module | Description |
-| --- | --- |
-| 🎨 **Image generation** | Describe the picture, attach up to 9 reference images and LoRAs, output at 4 MP / 8 MP / 16 MP, aspect ratios 9:16 / 3:4 / 16:9 / 1:1 |
-| 🎬 **Video generation** | Three modes: **Text / single image**, **Multi-reference (Ref2VA)** (up to 12 image / video / audio references), **First & last frame (FL2VA)**; 8 aspect ratios + 360p–1080p, with sound |
-| 🎭 **Character swap** | Upload a reference character and the source video; the person is detected and replaced automatically, with realistic / 3D cartoon / anime styles |
+<table>
+<thead>
+<tr>
+<th style="white-space:nowrap;text-align:left;">Module</th>
+<th style="text-align:left;">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="white-space:nowrap;">🎨 <strong>Image generation</strong></td>
+<td>Describe the picture to generate it; supports multi-reference composition with 1~9 reference images.<br>Outputs at 4 MP (2K) / 8 MP (4K) / 16 MP (5K), aspect ratios 9:16 / 3:4 / 16:9 / 1:1 / 21:9.<br>LoRA and custom seeds supported; AI writes prompts from your reference images; every work keeps full generation parameters.</td>
+</tr>
+<tr>
+<td style="white-space:nowrap;">🎬 <strong>Video generation</strong></td>
+<td>Three native H3 modes: <strong>Text / single image</strong>, <strong>Multi-reference (Ref2VA)</strong> (up to 12 image / video / audio references), <strong>First & last frame (FL2VA)</strong> (auto-fills camera motion and sound between two frames).<br>8 aspect ratios + 360p–1080p + 3–20 s duration, with synchronized stereo sound.<br>Six-section prompt normalization (Chinese dialogue, no subtitles by default); AI writes prompts per mode, with LoRA / seed / steps tuning.</td>
+</tr>
+<tr>
+<td style="white-space:nowrap;">🎭 <strong>Character swap</strong></td>
+<td>Upload a reference character and the source video; the person is detected and replaced automatically, with realistic / 3D cartoon / anime styles.<br>Add outfit / prop / scene references or a multi-view turnaround sheet (renders a single character).<br>5-second quick preview + short or 60s+ long videos; audio can be locked to the original or regenerated in stereo by AI, which also recognizes the character's appearance.</td>
+</tr>
+<tr>
+<td style="white-space:nowrap;">🧩 <strong>MCP service</strong></td>
+<td>Runs as a resident service with the studio: the bridge auto-starts, launches on login and self-recovers, exposing <strong>24 tools</strong> to external software / agents (image, video, swap, workflows, queue, status, etc.).<br>Streamable HTTP access; the settings center offers one-click endpoint copy, service status, start / stop, logs and login autostart.<br>Planning rules are injected into tool return values to keep agents from splitting segments, popping confirmations, or digging through old outputs; MCP tasks are labeled and visible in real time in the queue.</td>
+</tr>
+<tr>
+<td style="white-space:nowrap;">🤖 <strong>AI assist</strong></td>
+<td>Enter any OpenAI-compatible endpoint (Zhipu / DeepSeek / Qwen / OpenAI / Ollama, etc.), API key and model name to let the model <strong>write prompts from images and recognize materials</strong> (whom to replace / with whom, character appearance); all generation features work without it.<br>Image / video / swap panels each have an "AI write prompt" button that applies the six-section structure and reference-image tags per mode.<br>H3 prompts are auto-normalized (six-section body, Chinese dialogue, silence constraints) with four pre-submit checks, avoiding burned-in subtitles and garbled audio.</td>
+</tr>
+</tbody>
+</table>
+
+### 📋 Batch Task Queue
+
+- Current queue and history on one page: left 1/3 shows the current queue, right 2/3 shows history
+- Single-GPU serial execution; tasks run in submission order. View parameters, view output, **regenerate**, and delete individual tasks
+- History supports search, status filters, paginated scrolling, and automatic restore from disk after restart
+- Tasks are labeled MCP / local source, with a 0–99% real progress bar and current stage
 
 ### 🗂️ Library
 
@@ -58,22 +105,31 @@ Download the tela main program from <https://github.com/sfumato-ai/tela>.
 - Workflows are grouped into four business categories: image generation / text-to-first-frame / multi-reference Ref2VA / first-last-frame FL2VA
 - Each workflow can configure the main model, LoRA combination, aspect ratio, resolution, duration, steps, sampler, quantization strategy, etc.
 - Editing expands inline under the matching workflow card; local persistence with **automatic real-time saving**
-- Workflows are also exposed to MCP: external software can call a single workflow by name or combine multiple workflows in one batch
+- **MCP service runs with the studio**: bridge auto-starts on login, self-recovers on failure, and exposes 24 tools to external software / agents
+- External clients connect over Streamable HTTP; the settings center offers one-click endpoint copy, service status, start / stop and log controls
+- Planning rules are injected into tool return values to keep external agents from splitting segments, popping confirmation dialogs, or digging through old outputs
 
 ### ⚙️ Global Settings Center
 
-Vertical directory on the left, content on the right, with five sections: **General / Workflows / Model Paths / AI Recognition / Development & Feedback**.  
-"Development & Feedback" offers one-click repository update check, developer and repository info, and a direct link to Issues.
+Vertical directory on the left, content on the right, with seven sections: **General / Workflows / Model Paths / AI Recognition / MCP Config / Version Update / Development & Feedback**.
+
+"MCP Config" manages service status, login autostart and external client access. "Version Update" shows the current client and main-program versions in two cards; **it only checks online when you click "🔄 Check Update"** — opening the page never triggers an automatic check. In the portable build, finding a newer client version gives you a "⚡ One-Click Update" button: it downloads, extracts, replaces files and restarts automatically, **with `outputs/` and your config left untouched**; a failed replacement rolls back and the app still starts. The source build shows a direct link to the release page instead.
 
 ### 📊 Top Bar Performance Meter
 
-Shows CPU / VRAM / RAM usage in real time, with one-click cache cleanup and model process unloading. Backend caching + 3-second frontend polling keep page switching smooth.
+Shows CPU / VRAM / RAM usage in real time, along with the GPU model and environment-ready status. One-click cache cleanup and model process unloading. Backend caching + 3-second frontend polling keep page switching smooth.
 
 ### 🤖 AI Assist
 
 Enter an OpenAI-compatible endpoint (Zhipu / DeepSeek / Qwen / OpenAI / Ollama, etc.), API key and model name to let the model write prompts from images and recognize materials. All generation features work without it.
 
+H3 video generation automatically normalizes prompts (six-section body, Chinese dialogue, silence constraints) with four pre-submit checks, avoiding burned-in subtitles and garbled audio.
+
 > When AI assist is enabled, reference images and video screenshots are sent to the provider you configured. Use a vision-capable model for image recognition.
+
+### 🖥️ Electron Desktop App
+
+Borderless self-drawn window, double-click title bar to maximize, light / dark theme backgrounds. The interface appears instantly on launch while the backend loads in the background — no blank-screen gap. Taskbar / window icons use the gold-orange fiber brand mark and adapt to the active theme.
 
 ---
 
@@ -89,6 +145,30 @@ Enter an OpenAI-compatible endpoint (Zhipu / DeepSeek / Qwen / OpenAI / Ollama, 
 
 ### Installation
 
+#### Option 1: Portable build (recommended)
+
+1. Download the latest `tela-studio-x.x.x-x64.zip` (~1.3 GB) from the [Releases page](https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases).
+2. Extract it anywhere. **The first level already contains `tela studio.exe` and `outputs\`** — double-click the exe. No installation, no registry changes, no Start-menu entries.
+   ```text
+   D:\Tela Studio\
+   ├── tela studio.exe         ← double-click to launch
+   ├── outputs\                ← library, all works stored here
+   │   ├── images\  videos\  swaps\  uploads\  cache\  batches\
+   ├── resources\              ← backend, frontend, tela.exe + CUDA
+   └── locales\ ...            and other Electron runtime files
+   ```
+3. First launch: the bootstrap finds a system Python 3.9+ (or downloads a portable copy into the user directory) and opens the app.
+4. The setup wizard opens on first launch. Pick one:
+   - **Existing ComfyUI**: enter the ComfyUI directory and click "一键关联模型并检测环境" to reuse your models.
+   - **New setup**: choose a directory with enough free space, keep the default bundle (matched to your VRAM) and click "🚀 一键全自动配齐（CUDA + FFmpeg + 模型）".  
+     To reconfigure later, click "🧭 向导" at the top.
+
+Generated files go into **`outputs\` in the extraction root** (next to the exe); click "📂 作品夹" at the top to open it. To back up or move your works, just copy the whole `outputs\`.
+
+> **One-click update**: Settings → "Version Update" → "🔄 Check Update", then "⚡ One-Click Update" when a new client version is found. The app downloads, extracts, replaces files and restarts automatically; `outputs\` and config are preserved, no manual steps. Only one instance can run at a time (studio on 17860 / MCP bridge on 17861).
+
+#### Option 2: Source build (for developers)
+
 1. On this repository page, click **Code → Download ZIP** and extract.
 2. Put the `studio/` folder and `启动Tela创作中台.bat` into the extracted tela directory, next to `bin`:
    ```text
@@ -100,12 +180,9 @@ Enter an OpenAI-compatible endpoint (Zhipu / DeepSeek / Qwen / OpenAI / Ollama, 
    └── 启动Tela创作中台.bat    from this repository
    ```
 3. Double-click `启动Tela创作中台.bat`. It finds a usable Python (or downloads one), installs the interface dependencies and opens the app. Do not close the black console window.
-4. The setup wizard opens on first launch. Pick one:
-   - **Existing ComfyUI**: enter the ComfyUI directory and click "一键关联模型并检测环境" to reuse your models.
-   - **New setup**: choose a directory with enough free space, keep the default bundle (matched to your VRAM) and click "🚀 一键全自动配齐（CUDA + FFmpeg + 模型）".  
-     To reconfigure later, click "🧭 向导" at the top.
+4. The setup wizard opens on first launch, same as above. Generated files are in `outputs\` under the tela directory.
 
-Generated files are in `outputs\` under the tela directory; click "📂 作品夹" at the top to open it.
+> The portable and source builds cannot run at the same time. To move old works into the portable build, copy the contents of the source build's `outputs\` into the portable build's `outputs\`.
 
 ---
 

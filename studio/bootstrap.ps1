@@ -179,6 +179,28 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 
+# ---- 顺带拉起 MCP 桥接 (17861)，供 LibTV 桌面端等外部 Agent 调用 ----
+# 用同一个已就绪的 $PyExe，独立最小化窗口运行；已在线则跳过，避免重复占用端口。
+$BridgeScript = Join-Path $PSScriptRoot "tela_mcp_bridge.py"
+if (Test-Path -LiteralPath $BridgeScript -PathType Leaf) {
+    $bridgeOn = $false
+    try {
+        $bridgeOn = [bool](Get-NetTCPConnection -LocalPort 17861 -State Listen -ErrorAction SilentlyContinue)
+    } catch {
+        $bridgeOn = [bool](netstat -ano | Select-String ":17861\s+.*LISTENING")
+    }
+    if ($bridgeOn) {
+        Write-Host "[MCP] 桥接已在运行 (127.0.0.1:17861)，跳过重复启动。" -ForegroundColor Green
+    } else {
+        # 独立无窗口运行：优先用同目录 pythonw.exe（不弹控制台黑框），缺失时退回 Hidden 窗口
+        $PyDir = Split-Path -Parent $PyExe
+        $BridgeExe = Join-Path $PyDir "pythonw.exe"
+        if (-not (Test-Path -LiteralPath $BridgeExe -PathType Leaf)) { $BridgeExe = $PyExe }
+        Start-Process -FilePath $BridgeExe -ArgumentList "`"$BridgeScript`" --port 17861" -WindowStyle Hidden
+        Write-Host "[MCP] 已拉起桥接: http://127.0.0.1:17861/mcp （LibTV 选 Streamable HTTP）" -ForegroundColor Green
+    }
+}
+
 Write-Host "[2/2] 正在打开 Tela Studio 清爽创作中台窗口，请稍候..." -ForegroundColor Green
 $env:PYTHONPATH = $RootDir
 & $PyExe -m studio.app

@@ -29,7 +29,7 @@ from typing import Any
 from urllib.parse import quote, urlparse
 import webbrowser
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -39,6 +39,12 @@ from studio.model_registry import (
     MODEL_CATALOG,
     flatten_subfolders_with_hardlinks,
     scan_models_directory,
+)
+from studio.h3_prompt_format import (
+    ensure_visual_purity,
+    format_h3_ref_prompt_auto,
+    has_cjk_outside_dialogue,
+    validate_h3_prompt,
 )
 
 STUDIO_DIR = Path(__file__).resolve().parent
@@ -764,6 +770,74 @@ def _save_generated_meta(result: dict[str, Any] | None, started_at: float, elaps
         pass
 
 
+# ---------------------------------------------------------------------------
+# 引擎进度解析：把 tela 的 HUD / 状态行文本转成 0-99 的数值百分比。
+# tela 引擎是 TUI 子进程，进度信息藏在 ANSI HUD 里（阶段名 + 方块进度条、
+# "done N/M" 步数、显式 "N%"）。原先只被当成 progress_text 文本展示，
+# 任务队列进度条拿不到数值，所以永远显示 0% / 100%。这里统一解析成数值。
+# ---------------------------------------------------------------------------
+# 阶段 → 其在整条生成流水线中的进度区间（encode → DiT 推理 → decode → 落盘）
+_PROGRESS_STAGE_RANGES: dict[str, tuple[int, int]] = {
+    "load": (4, 12), "loading": (4, 12), "model": (4, 12), "calibrate": (4, 12),
+    "encode": (12, 34), "text": (12, 34), "prompt": (12, 34),
+    "dit": (34, 70), "compute": (34, 70), "denoise": (34, 70),
+    "step": (34, 70), "steps": (34, 70), "sampling": (34, 70),
+    "decode": (70, 96), "vae": (70, 96),
+    "save": (96, 99), "saved": (96, 99), "done": (96, 99),
+}
+_PROGRESS_STEP_RE = re.compile(r"\b(?:done|step|steps|iter|iteration)\s+(\d+)\s*/\s*(\d+)\b", re.I)
+_PROGRESS_PCT_RE = re.compile(r"\b(\d{1,3})\s*%")
+_PROGRESS_BLOCK_RE = re.compile(r"[█▓▒░]+")
+_PROGRESS_BLOCK_WEIGHT = {"█": 1.0, "▓": 0.7, "▒": 0.4, "░": 0.0}
+
+
+def _parse_tela_progress(text: str) -> tuple[int, str]:
+    """解析 tela 引擎的一行输出，返回 (0-99 百分比, 阶段名)。无有效信号返回 (0, '')。
+
+    信号优先级（可靠性从高到低）：
+      1. "done 1/2" / "step 3/8" 步数 → 映射到 DiT 推理区间
+      2. 阶段名 + 方块进度条（"decode █████▓▒░"）→ 映射到该阶段区间
+      3. 显式百分比（"68%"）
+      4. 仅阶段名（"encode..."）→ 取该阶段起点，保证进度不卡在 0
+    """
+    if not text:
+        return 0, ""
+    plain = ANSI_RE.sub("", text).replace("▀", "").strip()
+    if not plain:
+        return 0, ""
+    low = plain.lower()
+
+    # 1) 步数最可靠：done 1/2 → DiT 区间中点
+    m = _PROGRESS_STEP_RE.search(plain)
+    if m:
+        cur, tot = int(m.group(1)), int(m.group(2))
+        if tot > 0:
+            lo, hi = _PROGRESS_STAGE_RANGES["dit"]
+            return max(0, min(99, int(lo + min(1.0, cur / tot) * (hi - lo)))), "推理"
+
+    # 2) 阶段 + 方块进度条（真实进度条至少 8 格，排除标题里的装饰性 "░▒▓█"）
+    block = _PROGRESS_BLOCK_RE.search(plain)
+    if block and len(block.group(0)) >= 8:
+        chars = block.group(0)
+        filled = sum(_PROGRESS_BLOCK_WEIGHT.get(c, 0.0) for c in chars) / len(chars)
+        stage = next((s for s in _PROGRESS_STAGE_RANGES if re.search(rf"\b{s}\b", low)), "")
+        if stage:
+            lo, hi = _PROGRESS_STAGE_RANGES[stage]
+            return max(0, min(99, int(lo + filled * (hi - lo)))), stage
+        return max(0, min(99, int(filled * 100))), ""
+
+    # 3) 显式百分比
+    m = _PROGRESS_PCT_RE.search(plain)
+    if m:
+        return max(0, min(99, int(m.group(1)))), ""
+
+    # 4) 仅阶段名 → 阶段起点
+    stage = next((s for s in _PROGRESS_STAGE_RANGES if re.search(rf"\b{s}\b", low)), "")
+    if stage:
+        return _PROGRESS_STAGE_RANGES[stage][0], stage
+    return 0, ""
+
+
 class TaskManager:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -782,6 +856,54 @@ class TaskManager:
         self.subscribers: list[queue.Queue[dict[str, Any]]] = []
         self.started_at: float = 0.0          # 任务触发时刻（点击生成那一刻）
         self.last_elapsed_sec: float = 0.0    # 从触发到成品完成的总耗时（秒）
+        # ---- 批量队列：单 GPU 串行，当前任务结束后自动 pump 下一个 ----
+        self.pending: deque[dict[str, Any]] = deque()   # 待执行任务队列
+        self.batch_state: dict[str, Any] | None = None  # 当前批次状态
+        self.batch_history: dict[str, dict[str, Any]] = {}  # batch_id -> 状态快照
+        self._active_batch_job: str = ""                 # 当前正在执行的 batch job id
+        self._batch_lock = threading.RLock()             # 批次状态专用锁（可重入）
+        self._job_seq: int = 0                           # 全局单调递增任务序号，保证任务 ID 绝对唯一
+        self._issued_ids: set[str] = set()               # 已发放过的任务 ID（含历史），用于兜底去重
+
+    def _new_job_id(self) -> str:
+        """生成全局唯一任务 ID：Q<时分秒微秒>_<递增序号>。
+
+        不用「批次号+秒级时间戳+序号」是因为同一秒内对同一任务连续重试会生成重复 ID，
+        导致停止单任务时按 ID 匹配误伤其他同 ID 任务。这里用实例级递增序号保证唯一。
+        """
+        with self._batch_lock:
+            self._job_seq += 1
+            while True:
+                stamp = datetime.datetime.now().strftime("%H%M%S%f")[:12]
+                jid = f"Q{stamp}_{self._job_seq:06d}"
+                if jid not in self._issued_ids:
+                    self._issued_ids.add(jid)
+                    return jid
+
+    def _remember_ids(self, ids: list[str]) -> None:
+        """把已存在的历史任务 ID 登记进已发放集合，避免新任务 ID 与之冲突。"""
+        with self._batch_lock:
+            self._issued_ids.update(i for i in ids if i)
+
+    def _set_job_progress(self, pct: int, stage: str = "") -> None:
+        """把解析出的引擎进度写入当前活跃任务（单调递增，只改内存不落盘）。
+
+        前端轮询 /api/batch/status 读的是内存状态；进度是瞬时信息，重启后无意义，
+        因此不写盘，避免高频 IO 拖慢引擎输出流的读取。
+        """
+        jid = self._active_batch_job
+        if not jid or not self.batch_state:
+            return
+        with self._batch_lock:
+            for it in self.batch_state.get("items", []):
+                if it.get("id") != jid or it.get("status") != "running":
+                    continue
+                pct = max(0, min(99, int(pct)))
+                if pct > int(it.get("progress") or 0):
+                    it["progress"] = pct
+                    if stage:
+                        it["progress_stage"] = stage
+                return
 
     def _broadcast(self, payload: dict[str, Any]) -> None:
         for q in list(self.subscribers):
@@ -805,6 +927,8 @@ class TaskManager:
     def update_hud(self, lines: list[str]) -> None:
         self.hud_lines = list(lines)
         # Extract the stage/progress line (usually contains step / encode / decode / calibrate / done) for top banner
+        best_pct, best_stage = 0, ""
+        banner_set = False
         for raw_ln in lines:
             plain = ANSI_RE.sub("", raw_ln).replace("▀", "").strip()
             if not plain:
@@ -815,9 +939,16 @@ class TaskManager:
                 if plain not in self._raw_tail:
                     self._raw_tail.append(plain)
                     self.log(plain)
-            if any(k in plain for k in ("step ", "encode", "decode", "calibrate", "done ", "loading")):
+            if not banner_set and any(k in plain for k in ("step ", "encode", "decode", "calibrate", "done ", "loading")):
                 self.progress_text = plain[:140]
-                break
+                banner_set = True
+            # 同一屏 HUD 可能同时含已完成阶段（满格）与当前阶段（部分填充），
+            # 取最大进度值，保证进度只前进不倒退。
+            pct, stage = _parse_tela_progress(plain)
+            if pct > best_pct:
+                best_pct, best_stage = pct, stage
+        if best_pct:
+            self._set_job_progress(best_pct, best_stage)
         self._broadcast({"hud_lines": self.hud_lines})
 
     def update_hud_status(self, raw_line: str) -> None:
@@ -831,6 +962,9 @@ class TaskManager:
                 if plain not in self._raw_tail:
                     self._raw_tail.append(plain)
                     self.log(plain)
+            pct, stage = _parse_tela_progress(plain)
+            if pct:
+                self._set_job_progress(pct, stage)
         self._broadcast({"hud_status": self.hud_status})
 
     def log(self, msg: str, is_progress_cr: bool = False, preserve_ansi: bool = False) -> None:
@@ -842,6 +976,10 @@ class TaskManager:
         line = f"{prefix}{clean}"
         self.history.append(line)
         self.progress_text = clean[:140]
+        # 回车覆盖的进度行常带 "N%" / "done N/M"，解析成数值供队列进度条显示
+        pct, stage = _parse_tela_progress(clean)
+        if pct:
+            self._set_job_progress(pct, stage)
         try:
             with open(DEBUG_LOG_FILE, "a", encoding="utf-8") as lf:
                 lf.write(line + "\n")
@@ -852,7 +990,36 @@ class TaskManager:
             payload["ansi"] = f"{prefix}{msg.rstrip(chr(13) + chr(10))}"
         self._broadcast(payload)
 
-    def start_task(self, task_type: str, title: str, target_fn, *args) -> None:
+    def _register_single_batch(self, title: str, entry: dict[str, Any]) -> None:
+        """把一次单任务生成包装成单条目批次写入 batch_state。
+
+        调用时已持有 self.lock。这样 MCP / 本地触发的单次生成也能在
+        「当前队列」实时显示进度，完成后归档到「历史任务」。
+        """
+        with self._batch_lock:
+            jid = self._new_job_id()
+            bid = datetime.datetime.now().strftime("B%m%d_%H%M%S") + f"_{os.getpid() % 1000:03d}"
+            item = {
+                "id": jid, "index": 1,
+                "label": entry.get("label") or title,
+                "kind": entry.get("kind", "video"),
+                "source": entry.get("source", "local"),
+                "status": "running",
+                "payload": entry.get("payload", {}),
+                "params": entry.get("params", {}),
+                "started_at": time.time(), "progress": 0,
+                "progress_stage": "启动中",
+            }
+            st = {
+                "batch_id": bid, "status": "running", "on_error": "continue",
+                "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "finished_at": "", "items": [item], "single_task": True,
+            }
+            self.batch_state = st
+            self._active_batch_job = jid
+            self._save_batch_state()
+
+    def start_task(self, task_type: str, title: str, target_fn, *args, queue_entry: dict | None = None) -> None:
         with self.lock:
             if self.running:
                 raise HTTPException(status_code=409, detail=f"当前正在执行任务：{self.title}，请等待完成或先点击停止。")
@@ -877,6 +1044,9 @@ class TaskManager:
                 )
             except OSError:
                 pass
+            # 生成类单任务登记进队列（MCP / 本地单次生成都可见）
+            if queue_entry is not None and task_type == "generate":
+                self._register_single_batch(title, queue_entry)
 
         def wrapper() -> None:
             self.log(f"▶ 开始任务：{title} (类型={task_type})")
@@ -918,7 +1088,13 @@ class TaskManager:
                                 self.last_result["duration"] = secs
                             if getattr(req, "aspect", ""):
                                 self.last_result["ratio"] = req.aspect
-                            self.last_result["prompt"] = getattr(req, "prompt", "") or ""
+                            # 优先用 worker 实际提交给引擎的提示词（可能已按 H3 六段规范格式化），
+                            # 让作品详情展示真正的规范提示词，而不是用户原始自由格式输入。
+                            self.last_result["prompt"] = (
+                                self.last_result.get("prompt")
+                                or getattr(req, "prompt", "")
+                                or ""
+                            )
                             # 用户显式 seed/steps 优先（seed 已在提交前把 -1 替换为确定值）
                             if getattr(req, "seed", None) not in (None, "", -1):
                                 self.last_result["seed"] = req.seed
@@ -966,8 +1142,363 @@ class TaskManager:
                 with self.lock:
                     self.proc = None
                     self.running = False
+                # 单任务批次：把最终结果回填到当前队列条目并落盘归档
+                with self._batch_lock:
+                    st = self.batch_state
+                    jid = self._active_batch_job
+                    if st and jid and st.get("single_task"):
+                        for it in st.get("items", []):
+                            if it.get("id") != jid:
+                                continue
+                            it["status"] = "cancelled" if self.cancel_flag else ("done" if not self.last_error else "failed")
+                            it["finished_at"] = time.time()
+                            it["elapsed"] = self.last_elapsed_sec
+                            it["result"] = self.last_result
+                            it["error"] = self.last_error
+                            it["progress"] = 100 if it.get("status") == "done" else int(it.get("progress") or 0)
+                            if it.get("status") == "done":
+                                it["progress_stage"] = "完成"
+                            break
+                        self._active_batch_job = ""
+                        self._save_batch_state()
+                # 单卡串行队列：本任务结束后自动启动队列里的下一个
+                self._pump_batch()
 
         threading.Thread(target=wrapper, daemon=True).start()
+
+    # ---- 批量队列核心 -------------------------------------------------
+    def _save_batch_state(self) -> None:
+        """把当前批次状态落盘，供中台重启后查询。"""
+        with self._batch_lock:
+            st = self.batch_state
+            if not st:
+                return
+            self.batch_history[st["batch_id"]] = st
+            try:
+                BATCH_DIR.mkdir(parents=True, exist_ok=True)
+                (BATCH_DIR / f"{st['batch_id']}.json").write_text(
+                    json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8"
+                )
+            except OSError:
+                pass
+
+    def _load_batch_state_from_disk(self, batch_id: str) -> dict[str, Any] | None:
+        """从 outputs/batches/{batch_id}.json 读取历史批次快照（重启后仍可用）。"""
+        if not batch_id:
+            return None
+        # 防目录穿越：只接受纯文件名
+        if "/" in batch_id or "\\" in batch_id or ".." in batch_id:
+            return None
+        p = BATCH_DIR / f"{batch_id}.json"
+        if not p.is_file():
+            return None
+        try:
+            st = json.loads(p.read_text(encoding="utf-8"))
+            return st if isinstance(st, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def _load_batch_history_from_disk(self) -> int:
+        """启动时把所有落盘批次灌进内存历史（含重启前的最后一次快照）。返回载入条数。"""
+        if not BATCH_DIR.is_dir():
+            return 0
+        n = 0
+        with self._batch_lock:
+            for p in BATCH_DIR.glob("*.json"):
+                try:
+                    st = json.loads(p.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(st, dict):
+                    continue
+                bid = str(st.get("batch_id") or p.stem)
+                # 当前正在执行的批次由 _save_batch_state 负责，不覆盖
+                if bid == (self.batch_state or {}).get("batch_id", ""):
+                    continue
+                self.batch_history[bid] = st
+                # 登记历史任务 ID，避免新生成的 Q 系列 ID 与旧数据撞号
+                self._remember_ids([str(it.get("id", "")) for it in st.get("items", [])])
+                n += 1
+        return n
+
+    def _pump_batch(self) -> None:
+        """从队列取下一个任务提交。只在中台空闲时调用，保证单 GPU 串行。"""
+        while True:
+            with self.lock:
+                if self.running:
+                    return
+                if not self.pending:
+                    # 队列清空：标记批次结束（拼接任务已在队列里执行完）
+                    with self._batch_lock:
+                        st = self.batch_state
+                        if st and st.get("status") == "running":
+                            st["status"] = "done"
+                            st["finished_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            self._save_batch_state()
+                    return
+                job = self.pending.popleft()
+                if not job.get("cancelled"):
+                    break
+            # 跳过已取消的，继续取
+        with self.lock:
+            self.running = True
+            self.task_type = "generate"
+            self.title = f"批量任务 {job.get('index', '?')} · {job.get('label') or '未命名'}"
+            self.started_at = time.time()
+            self.last_elapsed_sec = 0.0
+            self.progress_text = "正在启动..."
+            self.last_error = ""
+            self.last_result = None
+            self.cancel_flag = False
+            self.history.clear()
+            self._raw_tail.clear()
+            self.hud_lines = []
+            self.hud_status = ""
+            self._broadcast({"clear_hud": True})
+            self._active_batch_job = job.get("id", "")
+        # 用同一套生成 worker，不复制生成逻辑
+        threading.Thread(target=self._batch_job_worker, args=(job,), daemon=True).start()
+
+    def _batch_job_worker(self, job: dict[str, Any]) -> None:
+        """包装批量任务：设置当前 job 状态 → 复用真实生成流程 → 记录结果 → pump 下一个。"""
+        jid = job.get("id", "")
+        with self._batch_lock:
+            if self.batch_state:
+                for it in self.batch_state.get("items", []):
+                    if it.get("id") == jid:
+                        it["status"] = "running"
+                        it["started_at"] = time.time()
+                        it["progress"] = 0
+                        it["progress_stage"] = "启动中"
+                        break
+                self._save_batch_state()
+        try:
+            # 复用中台正式生成入口的全部逻辑（参数展开/提示词转换/中文拦截/引擎调用）
+            result = _run_batch_generation(job)
+            with self.lock:
+                if self.cancel_flag:
+                    self.last_error = "任务已手动取消"
+                    status = "cancelled"
+                else:
+                    status = "done"
+                    self.last_result = result
+                    self.last_elapsed_sec = round(time.time() - self.started_at, 1)
+                    if isinstance(result, dict):
+                        self.last_result["gen_seconds"] = self.last_elapsed_sec
+            self.log(f"✅ 批量任务完成：{job.get('label') or jid}")
+        except BatchSkipped as exc:
+            with self.lock:
+                status = "cancelled" if self.cancel_flag else "failed"
+                self.last_error = str(exc)
+            self.log(f"❌ 批量任务被拦截：{exc}")
+        except Exception as exc:
+            with self.lock:
+                status = "cancelled" if self.cancel_flag else "failed"
+                self.last_error = str(exc)
+            self.log(f"❌ 批量任务失败：{exc}")
+            for tb_line in traceback.format_exc().splitlines():
+                if tb_line.strip():
+                    self.log(f"  [Traceback] {tb_line}")
+        finally:
+            with self._batch_lock:
+                if self.batch_state:
+                    for it in self.batch_state.get("items", []):
+                        if it.get("id") == jid:
+                            it["status"] = status
+                            it["finished_at"] = time.time()
+                            it["elapsed"] = self.last_elapsed_sec
+                            it["result"] = self.last_result
+                            it["error"] = self.last_error
+                            it["progress"] = 100 if status == "done" else int(it.get("progress") or 0)
+                            if status == "done":
+                                it["progress_stage"] = "完成"
+                            break
+                self._active_batch_job = ""
+                self._save_batch_state()
+            with self.lock:
+                self.running = False
+                self.proc = None
+            self._pump_batch()
+
+    def _batch_cancel(self, job_id: str = "") -> dict[str, Any]:
+        """取消单个排队任务（job_id）或整批（job_id 为空）。当前运行中的任务走 cancel()。"""
+        cancelled: list[str] = []
+        with self._batch_lock:
+            st = self.batch_state
+            if not st:
+                return {"ok": False, "message": "当前没有批次"}
+            for it in st.get("items", []):
+                if it.get("status") not in ("waiting", "queued", "running", "failed", "done", "cancelled"):
+                    continue
+                if job_id and it.get("id") != job_id:
+                    continue
+                if it.get("status") in ("done", "failed", "cancelled"):
+                    if job_id:
+                        # 已完成的任务只标记，不重复排队
+                        continue
+                    if it.get("status") == "done":
+                        continue
+                if it.get("id") == self._active_batch_job:
+                    self.cancel_flag = True
+                    it["status"] = "cancelled"
+                    cancelled.append(it["id"])
+                    continue
+                it["status"] = "cancelled"
+                it["cancelled"] = True
+                cancelled.append(it["id"])
+            # 从 pending 队列移除被取消的任务
+            keep = deque()
+            while self.pending:
+                p = self.pending.popleft()
+                if not p.get("cancelled") and p.get("id") not in cancelled:
+                    keep.append(p)
+            self.pending = keep
+            if not job_id:
+                st["status"] = "cancelled"
+            self._save_batch_state()
+        return {"ok": True, "cancelled": cancelled, "batch_id": st.get("batch_id", "")}
+
+    def _batch_retry(self, job_ids: list[str], source: str = "unknown") -> dict[str, Any]:
+        """复制指定任务的参数，生成【新任务】重新排队；原任务状态/进度/产物保持不变。
+        源任务可来自当前批次，也可来自历史批次（内存或落盘）。"""
+        created: list[str] = []
+        idset = set(job_ids or [])
+        if not idset:
+            return {"ok": False, "message": "未指定要重试的任务"}
+        with self._batch_lock:
+            # 1) 定位源任务：当前批次 → 内存历史 → 磁盘（按 id 前缀猜批次）
+            sources: list[dict[str, Any]] = []
+            seen: set[str] = set()
+
+            def collect(st: dict[str, Any] | None) -> None:
+                if not st:
+                    return
+                for it in st.get("items", []):
+                    iid = str(it.get("id", ""))
+                    if iid in idset and iid not in seen:
+                        seen.add(iid)
+                        sources.append(it)
+
+            collect(self.batch_state)
+            for bid, st in sorted(self.batch_history.items(), reverse=True):
+                collect(st)
+                if len(seen) == len(idset):
+                    break
+            if len(seen) < len(idset):
+                for iid in idset:
+                    if iid in seen:
+                        continue
+                    guess_bid = iid.rsplit("_j", 1)[0] if "_j" in iid else iid.rsplit("_r", 1)[0]
+                    collect(self._load_batch_state_from_disk(guess_bid))
+            if not sources:
+                return {"ok": False, "message": "未找到要重试的任务"}
+
+            # 素材缺失的源任务直接拒绝重试（不生成注定失败的新任务），其余仍可重试
+            blocked: list[str] = []
+            for src in sources:
+                miss = _missing_material_paths(list((src.get("payload") or {}).get("refs") or []))
+                if miss:
+                    blocked.append(f"{src.get('label') or src.get('id', '')}：" + "；".join(miss))
+            if blocked:
+                return {"ok": False, "message": "素材缺失，无法重试：" + " | ".join(blocked) + "。请重新上传或在原路径放回文件后再试。"}
+
+            # 2) 目标批次：当前有活动批次就追加，否则新建一个批次承载重试任务
+            cur = self.batch_state
+            is_active = bool(cur) and (
+                cur.get("status") == "running" or bool(self.pending) or bool(self._active_batch_job)
+            )
+            if is_active:
+                target = cur
+            else:
+                new_bid = datetime.datetime.now().strftime("B%m%d_%H%M%S") + f"_{os.getpid() % 1000:03d}"
+                target = {
+                    "batch_id": new_bid, "status": "running", "on_error": "continue",
+                    "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "finished_at": "", "items": [],
+                }
+            target_bid = str(target["batch_id"])
+            base_idx = max([int(it.get("index", 0) or 0) for it in target.get("items", [])] or [0])
+            existing_labels = {str(x.get("label", "")) for x in target.get("items", [])}
+            for n, src in enumerate(sources, 1):
+                # 全局唯一 ID：同一次/不同次重试、与正在运行的任务都不会撞号
+                new_id = self._new_job_id()
+                new_index = base_idx + n
+                # 深拷贝参数，避免新任务与原任务共享可变对象
+                payload = json.loads(json.dumps(src.get("payload", {}), ensure_ascii=False))
+                params = json.loads(json.dumps(src.get("params", {}), ensure_ascii=False))
+                src_label = str(src.get("label") or f"任务 {src.get('index', n)}")
+                # 去掉历史重试后缀再重新编号，避免「xxx·重试·重试」
+                base_label = re.sub(r"\s*·\s*重试(?:\s*#\d+)?$", "", src_label)
+                candidate = f"{base_label} · 重试"
+                retry_seq = 1
+                while candidate in existing_labels and retry_seq < 99:
+                    retry_seq += 1
+                    candidate = f"{base_label} · 重试 #{retry_seq}"
+                existing_labels.add(candidate)
+                new_entry = {
+                    "id": new_id, "index": new_index, "label": candidate,
+                    "kind": src.get("kind", "video"), "status": "waiting",
+                    "source": source,  # 归给触发本次重试的一方，而非源任务
+                    "payload": payload, "params": params,
+                    "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "retry_of": src.get("id", ""),
+                }
+                target.setdefault("items", []).append(new_entry)
+                self.pending.append({
+                    "id": new_id, "index": new_index, "label": candidate,
+                    "kind": new_entry["kind"], "payload": payload, "cancelled": False,
+                })
+                created.append(new_id)
+            target["status"] = "running"
+            self.batch_state = target
+            self._save_batch_state()
+        self._pump_batch()
+        return {"ok": True, "retried": created, "new_task_ids": created,
+                "batch_id": target_bid, "note": "已复制参数生成新任务排队，原任务未改动"}
+
+    def _batch_delete_item(self, job_id: str, batch_id: str = "") -> dict[str, Any]:
+        """从队列/历史批次中移除单个任务记录（不删磁盘上的源文件）。
+        batch_id 为空表示当前批次；指定时只操作对应历史批次。"""
+        if not job_id:
+            return {"ok": False, "message": "未指定任务"}
+        with self._batch_lock:
+            cur_bid = (self.batch_state or {}).get("batch_id", "")
+            is_current = (not batch_id) or (batch_id == cur_bid)
+            st = self.batch_state if is_current else self.batch_history.get(batch_id)
+            if not st and not is_current:
+                st = self._load_batch_state_from_disk(batch_id)
+            if not st:
+                return {"ok": False, "message": "未找到批次"}
+            items = st.get("items", [])
+            target = next((it for it in items if str(it.get("id", "")) == job_id), None)
+            if not target:
+                return {"ok": False, "message": "任务不存在或已删除"}
+            # 运行中的任务：先取消，避免删除后 worker 继续落盘
+            if job_id == self._active_batch_job:
+                self.cancel_flag = True
+                target["status"] = "cancelled"
+            # 从待执行队列移除
+            keep = deque()
+            while self.pending:
+                p = self.pending.popleft()
+                if str(p.get("id", "")) != job_id:
+                    keep.append(p)
+            self.pending = keep
+            st["items"] = [it for it in items if str(it.get("id", "")) != job_id]
+            bid = str(st.get("batch_id", ""))
+            if is_current:
+                self._save_batch_state()
+            else:
+                self.batch_history[bid] = st
+                try:
+                    BATCH_DIR.mkdir(parents=True, exist_ok=True)
+                    (BATCH_DIR / f"{bid}.json").write_text(
+                        json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8"
+                    )
+                except OSError:
+                    pass
+            return {"ok": True, "job_id": job_id, "batch_id": bid,
+                    "message": "已从队列移除，源文件未删除"}
 
     def run_cmd(
         self,
@@ -1226,6 +1757,99 @@ class TaskManager:
                     pass
 
 
+BATCH_DIR = OUTPUT_DIR / "batches"
+
+
+class BatchSkipped(RuntimeError):
+    """批量任务被服务端规则拦截（如素材缺失/中文正文），记为失败并继续队列。"""
+
+
+def _missing_material_paths(paths: list[str]) -> list[str]:
+    """返回不存在的素材绝对路径列表。空串/非本地路径（http/data）视为无需落盘校验。"""
+    missing: list[str] = []
+    seen: set[str] = set()
+    for raw in paths:
+        p = str(raw or "").strip()
+        if not p or p in seen:
+            continue
+        seen.add(p)
+        # 远程/内嵌素材不检查本地文件
+        if p.lower().startswith(("http://", "https://", "data:")):
+            continue
+        try:
+            if not Path(p).is_file():
+                missing.append(p)
+        except OSError:
+            missing.append(p)
+    return missing
+
+
+def _req_material_paths(req) -> list[str]:
+    """收集一次生成要用的全部本地素材路径（兼容 VideoGenReq / ImageGenReq / SwapGenReq）。"""
+    paths: list[str] = []
+    if getattr(req, "ref_image", ""):
+        paths.append(req.ref_image)
+    paths.extend(getattr(req, "ref_items", []) or [])
+    paths.extend(getattr(req, "ref_images", []) or [])
+    if getattr(req, "first_frame", ""):
+        paths.append(req.first_frame)
+    if getattr(req, "last_frame", ""):
+        paths.append(req.last_frame)
+    if getattr(req, "audio_mode", "") == "custom_file" and getattr(req, "audio_file", ""):
+        paths.append(req.audio_file)
+    return paths
+
+
+def _assert_materials_present(req, *, batch: bool = False) -> None:
+    """素材缺失时在占用显存之前拦截。batch=True 抛 BatchSkipped（记失败继续队列），否则抛 RuntimeError。"""
+    missing = _missing_material_paths(_req_material_paths(req))
+    if not missing:
+        return
+    detail = "素材缺失，无法生成：" + "；".join(missing) + "。请重新上传或在原路径放回该文件后再试。"
+    raise BatchSkipped(detail) if batch else RuntimeError(detail)
+
+
+def _run_batch_generation(job: dict[str, Any]) -> dict[str, Any]:
+    """执行一个批量任务的真实生成，复用中台正式入口的全部逻辑。"""
+    payload = dict(job.get("payload") or {})
+    kind = str(job.get("kind") or "video").strip().lower()
+
+    # 生图：自然语言提示词即可，不套视频的 H3 六段 / 中文正文拦截规则
+    if kind in ("image", "img", "photo", "picture"):
+        image_fields = {k: v for k, v in payload.items() if k in ImageGenReq.model_fields}
+        refs = payload.get("refs") or []
+        if refs:
+            image_fields["ref_images"] = [str(x) for x in refs]
+            image_fields.setdefault("ref_image", str(refs[0]))
+        req = ImageGenReq(**image_fields)
+        _assert_materials_present(req, batch=True)
+        _apply_workflow_to_req(req)
+        cfg = load_config()
+        if not cfg.get("models_dir"):
+            raise BatchSkipped("请先配置模型目录")
+        doc = run_tela_doctor(cfg["models_dir"])
+        return _worker_gen_image(req, cfg, doc["vram_total_gb"])
+
+    # 视频：构造请求，显式字段（workflow/seconds/size/overrides 展开）优先
+    fields = {k: v for k, v in payload.items() if k in VideoGenReq.model_fields}
+    # refs 是批量层字段，需映射到 VideoGenReq 的 ref_image/ref_items
+    refs = payload.get("refs") or []
+    if refs:
+        fields["ref_items"] = [str(x) for x in refs]
+        fields["ref_image"] = str(refs[0])
+        fields.setdefault("video_submode", "multiref")
+    req = VideoGenReq(**fields)
+    # 执行前二次校验：排队期间素材可能被删，缺失则跳过该任务并给出明确路径（不阻塞整批）
+    _assert_materials_present(req, batch=True)
+    # 完全复用正式生成路径：预设展开 → 配置校验 → 引擎 worker（含提示词转换/中文拦截）
+    _apply_workflow_to_req(req)
+    cfg = load_config()
+    if not cfg.get("models_dir"):
+        raise BatchSkipped("请先配置模型目录")
+    doc = run_tela_doctor(cfg["models_dir"])
+    return _worker_gen_video(req, cfg, doc["vram_total_gb"])
+
+
 TASKS = TaskManager()
 app = FastAPI(title="Tela 创作中台", version="1.0.0")
 
@@ -1281,10 +1905,12 @@ def api_thumb(url: str):
                     cmd = [ffmpeg, "-y", "-ss", "0.4", "-i", str(src),
                            "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "5", str(tmp)]
                     try:
-                        subprocess.run(cmd, capture_output=True, timeout=12)
+                        subprocess.run(cmd, capture_output=True, timeout=12,
+                                       encoding="utf-8", errors="replace")
                         if not (tmp.is_file() and tmp.stat().st_size > 0):
                             cmd[2] = "0"
-                            subprocess.run(cmd, capture_output=True, timeout=12)
+                            subprocess.run(cmd, capture_output=True, timeout=12,
+                                           encoding="utf-8", errors="replace")
                         if tmp.is_file() and tmp.stat().st_size > 0:
                             tmp.replace(dst)
                     except (OSError, subprocess.SubprocessError):
@@ -1297,6 +1923,14 @@ def api_thumb(url: str):
 @app.on_event("startup")
 def _prewarm_gallery_thumbs() -> None:
     """后台预热已有视频缩略图，首屏画廊直接命中缓存，不阻塞服务启动。"""
+    # 先把落盘的历史批次载进内存，历史任务页重启后也能立即展示
+    try:
+        n = TASKS._load_batch_history_from_disk()
+        if n:
+            print(f"[历史批次] 已从磁盘载入 {n} 个批次")
+    except Exception as exc:
+        print(f"[历史批次] 载入失败：{exc}")
+
     def work() -> None:
         for folder in ("videos", "swaps"):
             d = OUTPUT_DIR / folder
@@ -1412,7 +2046,15 @@ def resolve_auto_checkpoint_and_lora(
             if not picked:
                 picked = next((d["filename"] for d in dits if d["role"] != "image"), "")
         elif prefer_role == "ref2va":
-            picked = next((d["filename"] for d in dits if d["role"] == "ref2va"), "")
+            # 优先 convrot 版本：实测 Minimax-h3_Singularity_ref2va_v2_Pruned_int8
+            # 会把 <d> 里的中文台词烧成画面字幕；而 8899 ComfyUI 链路使用的
+            # minimax_h3_ref2va_pruned_int8_convrot 画面干净。同一提示词/seed/参数
+            # 单变量对比已确认字幕差异来自 checkpoint，不是提示词或 LoRA。
+            # 用户显式指定 checkpoint 时不覆盖（见下方 else 分支）。
+            picked = next((d["filename"] for d in dits
+                           if d["role"] == "ref2va" and "convrot" in d["filename"].lower()), "")
+            if not picked:
+                picked = next((d["filename"] for d in dits if d["role"] == "ref2va"), "")
             if not picked:
                 picked = next((d["filename"] for d in dits if d["role"] != "image"), "")
         else:
@@ -1746,6 +2388,265 @@ def api_save_ui_state(req: UiStateReq) -> dict[str, Any]:
         return {"ok": False, "error": str(e)}
 
 
+MCP_BRIDGE_URL = "http://127.0.0.1:17861"
+MCP_BRIDGE_SCRIPT = STUDIO_DIR / "tela_mcp_bridge.py"
+MCP_BRIDGE_LOG = STUDIO_DIR / "tela_mcp_bridge.log"
+MCP_AUTOSTART_SCRIPT = STUDIO_DIR / "mcp-autostart.ps1"
+MCP_RUN_NAME = "TelaMcpBridge"          # HKCU Run 项名（开机自启）
+
+
+def _mcp_log_tail(max_lines: int = 40, max_chars: int = 4000) -> str:
+    """读取桥接日志末尾，供界面滚动查看错误。"""
+    try:
+        if not MCP_BRIDGE_LOG.exists():
+            return ""
+        text = MCP_BRIDGE_LOG.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        tail = "\n".join(lines[-max_lines:])
+        return tail[-max_chars:]
+    except Exception:
+        return ""
+
+
+def _mcp_bridge_pid() -> int | None:
+    """查 17861 监听进程 PID（Windows netstat）。"""
+    try:
+        out = subprocess.run(
+            ["netstat", "-ano", "-p", "TCP"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=6,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and ":17861" in parts[1] and parts[3].upper() == "LISTENING":
+                try:
+                    return int(parts[-1])
+                except ValueError:
+                    return None
+    except Exception:
+        pass
+    return None
+
+
+def _mcp_last_activity(active_window: int = 2) -> dict[str, Any]:
+    """本次桥接启动后最近一次工具调用，并判断当前是否处于活跃调用期。
+
+    从日志末尾向前扫描，遇到"Tela MCP 桥接启动"即停止，确保只统计本次启动之后
+    的调用（重启后不会沿用上次的调用记录）。active 表示 active_window 秒内有调用，
+    供状态区分"连接中"（有调用）与"空闲中"（桥接在线但无调用）。
+    """
+    result: dict[str, Any] = {"text": "", "age": None, "active": False}
+    log_path = STUDIO_DIR / "tela_mcp_bridge.log"
+    try:
+        text = log_path.read_text(encoding="utf-8", errors="ignore")
+        for line in reversed(text.splitlines()):
+            if "Tela MCP 桥接启动" in line:
+                break
+            if "tools/call" not in line:
+                continue
+            m = re.match(r"\[([^\]]+)\]", line)
+            ts = m.group(1) if m else ""
+            result["text"] = ts or line[:40]
+            if ts:
+                try:
+                    dt = datetime.datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
+                    age = (datetime.datetime.now() - dt).total_seconds()
+                    if 0 <= age < 86400:
+                        result["age"] = age
+                        result["active"] = age <= active_window
+                except Exception:
+                    pass
+            break
+    except Exception:
+        pass
+    return result
+
+
+@app.get("/api/mcp/status")
+def api_mcp_status() -> dict[str, Any]:
+    pid = _mcp_bridge_pid()
+    detail: dict[str, Any] = {}
+    healthy = False
+    try:
+        r = requests.get(MCP_BRIDGE_URL + "/health", timeout=3)
+        r.raise_for_status()
+        detail = r.json()
+        healthy = bool(detail.get("ok")) and bool(detail.get("tools"))
+    except Exception as e:
+        detail = {"error": str(e)}
+    activity = _mcp_last_activity()
+    # netstat 在中台进程内偶发失效（如刚杀完旧桥接），用 socket 探测端口兜底，避免误报 stopped
+    if not pid:
+        try:
+            with socket.create_connection(("127.0.0.1", 17861), timeout=1):
+                pid = -1  # 端口在线但拿不到 PID，用 -1 标记，避免误判为未启动
+        except OSError:
+            pass
+    # 细分状态：无进程=未启动；进程在但不健康=已断开；健康且有近期调用=连接中；健康但无调用=空闲中
+    if not pid:
+        state = "stopped"
+    elif not healthy:
+        state = "disconnected"
+    else:
+        state = "connected" if activity.get("active") else "idle"
+    return {
+        "ok": healthy,
+        "state": state,
+        "url": MCP_BRIDGE_URL + "/mcp",
+        "health_url": MCP_BRIDGE_URL + "/health",
+        "pid": pid,
+        "tools": len(detail.get("tools") or []),
+        "last_activity": activity.get("text", ""),
+        "active": bool(activity.get("active")),
+        "error": detail.get("error", ""),
+        "log_file": str(MCP_BRIDGE_LOG),
+        "log_tail": _mcp_log_tail(),
+        "checked_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+@app.post("/api/mcp/open-log")
+def api_mcp_open_log() -> dict[str, Any]:
+    """在资源管理器中打开桥接日志所在文件夹并选中日志文件。"""
+    path = MCP_BRIDGE_LOG
+    opened = False
+    if os.name == "nt":
+        try:
+            if path.exists():
+                subprocess.Popen(["explorer", "/select,", str(path)])
+            else:
+                subprocess.Popen(["explorer", str(path.parent)])
+            opened = True
+        except Exception:
+            opened = False
+    return {"ok": opened, "path": str(path), "folder": str(path.parent)}
+
+
+@app.post("/api/mcp/stop")
+def api_mcp_stop() -> dict[str, Any]:
+    pid = _mcp_bridge_pid()
+    killed = False
+    if pid:
+        try:
+            r = subprocess.run(
+                ["taskkill", "/PID", str(pid), "/F"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            killed = r.returncode == 0
+        except Exception:
+            pass
+        time.sleep(0.8)
+    result = api_mcp_status()
+    result["stopped"] = bool(killed or not pid)
+    result["previous_pid_killed"] = killed
+    return result
+
+
+@app.post("/api/mcp/restart")
+def api_mcp_restart() -> dict[str, Any]:
+    pid = _mcp_bridge_pid()
+    killed = False
+    if pid:
+        try:
+            r = subprocess.run(
+                ["taskkill", "/PID", str(pid), "/F"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            killed = r.returncode == 0
+        except Exception:
+            pass
+        time.sleep(1.2)
+    if not MCP_BRIDGE_SCRIPT.is_file():
+        raise HTTPException(status_code=500, detail="未找到桥接脚本 tela_mcp_bridge.py")
+    # 优先用 pythonw.exe 拉起桥接，彻底避免控制台黑框；缺失时退回 sys.executable + CREATE_NO_WINDOW
+    bridge_exe = Path(sys.executable).with_name("pythonw.exe")
+    if not bridge_exe.is_file():
+        bridge_exe = Path(sys.executable)
+    subprocess.Popen(
+        [str(bridge_exe), str(MCP_BRIDGE_SCRIPT), "--port", "17861"],
+        cwd=str(ROOT_DIR),
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    for _ in range(12):
+        time.sleep(0.5)
+        try:
+            r = requests.get(MCP_BRIDGE_URL + "/health", timeout=2)
+            if r.ok and r.json().get("ok"):
+                result = api_mcp_status()
+                result["restarted"] = True
+                result["previous_pid_killed"] = killed
+                return result
+        except Exception:
+            pass
+    result = api_mcp_status()
+    result["restarted"] = False
+    result["previous_pid_killed"] = killed
+    return result
+
+
+# ---------- MCP 开机自启（HKCU Run 项，带端口检测的 ps1，避免与计划任务重复启动） ----------
+def _mcp_autostart_read() -> dict[str, Any]:
+    """读取开机自启状态。任何异常都安全降级为未启用。"""
+    enabled = False
+    command = ""
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                             r"Software\Microsoft\Windows\CurrentVersion\Run",
+                             0, winreg.KEY_READ)
+        try:
+            command, _ = winreg.QueryValueEx(key, MCP_RUN_NAME)
+            enabled = bool(command)
+        finally:
+            winreg.CloseKey(key)
+    except FileNotFoundError:
+        pass
+    except Exception:
+        pass
+    return {"enabled": enabled, "command": command, "script": str(MCP_AUTOSTART_SCRIPT)}
+
+
+@app.get("/api/mcp/autostart")
+def api_mcp_autostart_get() -> dict[str, Any]:
+    return _mcp_autostart_read()
+
+
+@app.post("/api/mcp/autostart")
+def api_mcp_autostart_set(req: dict[str, Any]) -> dict[str, Any]:
+    enable = bool(req.get("enabled"))
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                             r"Software\Microsoft\Windows\CurrentVersion\Run",
+                             0, winreg.KEY_SET_VALUE)
+        try:
+            if enable:
+                if not MCP_AUTOSTART_SCRIPT.is_file():
+                    raise HTTPException(status_code=500, detail="未找到开机自启脚本 mcp-autostart.ps1")
+                py_exe = Path(sys.executable).with_name("pythonw.exe")
+                if not py_exe.is_file():
+                    py_exe = Path(sys.executable)
+                ps_exe = Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+                command = (f'"{ps_exe}" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass '
+                           f'-File "{MCP_AUTOSTART_SCRIPT}" -PyExe "{py_exe}"')
+                winreg.SetValueEx(key, MCP_RUN_NAME, 0, winreg.REG_SZ, command)
+            else:
+                try:
+                    winreg.DeleteValue(key, MCP_RUN_NAME)
+                except FileNotFoundError:
+                    pass
+        finally:
+            winreg.CloseKey(key)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"设置开机自启失败：{exc}")
+    return {**_mcp_autostart_read(), "ok": True}
+
+
 @app.get("/api/status")
 def api_status() -> dict[str, Any]:
     cfg = load_config()
@@ -1808,9 +2709,16 @@ def api_performance() -> dict[str, Any]:
 
 
 # ==================== 版本检查更新 ====================
-LOCAL_VERSION = "1.0"                                   # 当前中台版本
-UPDATE_REPO = "hb88888888/Tela-MinimaxH3-Studio"        # 更新对比仓库
+# 两类版本：客户端（本项目，含 Electron 壳）与 Tela 主程序（上游引擎）
+CLIENT_VERSION = "1.1.0"                                # 当前客户端版本
+UPDATE_REPO = "hb88888888/Tela-MinimaxH3-Studio"        # 客户端更新仓库
+LOCAL_VERSION = CLIENT_VERSION                          # 兼容旧调用
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
+# 上游 Tela 主程序
+TELA_REPO = "sfumato-ai/tela"
+TELA_API = f"https://api.github.com/repos/{TELA_REPO}/releases/latest"
+TELA_EXE = ROOT_DIR / "bin" / "tela.exe"
+_TELA_VERSION_CACHE = ""                                # 主程序版本启动时探测一次后缓存
 _UPDATE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 _UPDATE_TTL = 30.0                                      # 30 秒内不重复请求
 
@@ -1841,48 +2749,108 @@ def _github_token() -> str:
     return ""
 
 
+def _detect_tela_version() -> str:
+    """本机 Tela 主程序版本：优先读版本文件，缺失时尝试 tela.exe --version 探测。
+
+    版本文件 bin/tela.version 随主程序分发；后台服务子进程输出不稳定，
+    以文件为准最可靠。升级 tela.exe 时同步更新该文件即可。
+    """
+    global _TELA_VERSION_CACHE
+    if _TELA_VERSION_CACHE:
+        return _TELA_VERSION_CACHE
+    version_file = ROOT_DIR / "bin" / "tela.version"
+    try:
+        if version_file.is_file():
+            v = version_file.read_text(encoding="utf-8", errors="replace").strip()
+            if v:
+                _TELA_VERSION_CACHE = v.lstrip("v")
+                return _TELA_VERSION_CACHE
+    except Exception:
+        pass
+    # 兜底探测（可能失败，不影响主流程）
+    try:
+        if TELA_EXE.is_file():
+            out = subprocess.run([str(TELA_EXE), "--version"], capture_output=True,
+                                 text=True, timeout=8, encoding="utf-8", errors="replace")
+            text = (out.stdout or "") + (out.stderr or "")
+            m = re.search(r"tela\s+(\d+\.\d+(?:\.\d+)?)", text, re.I)
+            if m:
+                _TELA_VERSION_CACHE = m.group(1)
+                return _TELA_VERSION_CACHE
+    except Exception:
+        pass
+    return ""
+
+
+def _check_one_release(api_url: str, repo: str, local_ver: str,
+                       headers: dict[str, str]) -> dict[str, Any]:
+    """检查单个仓库：返回状态、最新版本、发布页与更新提示。"""
+    item: dict[str, Any] = {
+        "current": local_ver, "latest": "", "status": "network_error",
+        "message": "", "release_url": f"https://github.com/{repo}/releases", "repo": repo,
+    }
+    try:
+        resp = requests.get(api_url, timeout=6, headers=headers)
+        if resp.status_code == 200:
+            data = resp.json()
+            tag = str(data.get("tag_name") or "").strip()
+            item["latest"] = tag.lstrip("v") if tag else ""
+            item["release_url"] = data.get("html_url") or item["release_url"]
+            if tag and local_ver and _ver_tuple(tag) > _ver_tuple(local_ver):
+                item["status"] = "update"
+                item["message"] = f"发现新版本 {tag}"
+            else:
+                item["status"] = "latest"
+                item["message"] = "当前已是最新版本"
+        elif resp.status_code == 404:
+            item["status"] = "latest"
+            item["message"] = "仓库暂无发布，当前已是最新"
+        else:
+            item["message"] = "网络连接失败，暂时无法检查更新"
+    except Exception:
+        item["message"] = "网络连接失败，暂时无法检查更新"
+    return item
+
+
+# 主程序版本在模块加载（主线程）时探测一次并落盘，避免请求线程里子进程输出不稳定
+try:
+    _TELA_VERSION_CACHE = _detect_tela_version() or ""
+except Exception:
+    _TELA_VERSION_CACHE = ""
+
+
 @app.get("/api/check-update")
 def api_check_update(force: bool = False) -> dict[str, Any]:
-    """比对 GitHub 仓库最新 release 与本地版本；网络异常/无发布均安全降级。"""
+    """同时比对客户端与本机的 Tela 主程序与各自 GitHub 最新 release；网络异常安全降级。
+
+    返回字段兼容旧版（顶层 current/latest/status/message/release_url 指客户端），
+    并新增 client / tela 两个独立对象供「版本更新」页展示。
+    """
     now = time.time()
     if (not force and _UPDATE_CACHE["data"] is not None
             and now - _UPDATE_CACHE["ts"] < _UPDATE_TTL):
         return {**_UPDATE_CACHE["data"], "cached": True}
+    headers = {"Accept": "application/vnd.github+json",
+               "User-Agent": "Tela-Studio-Version-Check"}
+    gh_tok = _github_token()
+    if gh_tok:
+        headers["Authorization"] = f"Bearer {gh_tok}"
+
+    client = _check_one_release(UPDATE_API, UPDATE_REPO, CLIENT_VERSION, headers)
+    tela = _check_one_release(TELA_API, TELA_REPO, _detect_tela_version(), headers)
+
     result: dict[str, Any] = {
-        "current": LOCAL_VERSION,
+        "client": client,
+        "tela": tela,
+        # 兼容旧字段（指向客户端）
+        "current": CLIENT_VERSION,
+        "latest": client["latest"],
+        "status": client["status"],
+        "message": client["message"],
+        "release_url": client["release_url"],
         "repo": f"https://github.com/{UPDATE_REPO}",
         "releases": f"https://github.com/{UPDATE_REPO}/releases",
-        "release_url": "",
-        "status": "network_error",
-        "latest": "",
-        "message": "",
     }
-    try:
-        headers = {"Accept": "application/vnd.github+json",
-                   "User-Agent": "Tela-Studio-Version-Check"}
-        gh_tok = _github_token()
-        if gh_tok:
-            headers["Authorization"] = f"Bearer {gh_tok}"
-        resp = requests.get(UPDATE_API, timeout=6, headers=headers)
-        if resp.status_code == 200:
-            data = resp.json()
-            tag = str(data.get("tag_name") or "").strip()
-            result["latest"] = tag.lstrip("v") if tag else ""
-            result["release_url"] = data.get("html_url") or result["releases"]
-            if tag and _ver_tuple(tag) > _ver_tuple(LOCAL_VERSION):
-                result["status"] = "update"
-                result["message"] = f"发现新版本 {tag}，点击查看"
-            else:
-                result["status"] = "latest"
-                result["message"] = "当前已是最新版本"
-        elif resp.status_code == 404:
-            # 仓库暂无 release：视为已是最新
-            result["status"] = "latest"
-            result["message"] = "当前已是最新版本"
-        else:
-            result["message"] = "网络连接失败，暂时无法检查更新"
-    except Exception:
-        result["message"] = "网络连接失败，暂时无法检查更新"
     _UPDATE_CACHE.update(ts=now, data=result)
     return {**result, "cached": False}
 
@@ -2769,6 +3737,7 @@ def api_work_info(url: str) -> dict[str, Any]:
                          "-show_entries", "stream=width,height",
                          "-of", "csv=p=0:s=x", str(src)],
                         capture_output=True, text=True, timeout=8,
+                        encoding="utf-8", errors="replace",
                     )
                     mm = re.search(r"(\d+)\s*x\s*(\d+)", pr.stdout or "")
                     if mm:
@@ -2941,7 +3910,7 @@ def _image_to_data_uri(img_path: Path, max_side: int = 1024) -> str:
                     "-q:v", "4", "-frames:v", "1", str(tmp_jpg),
                 ],
                 capture_output=True,
-                timeout=15,
+                timeout=15, encoding="utf-8", errors="replace",
             )
             if proc.returncode == 0 and tmp_jpg.is_file() and tmp_jpg.stat().st_size > 0:
                 return "data:image/jpeg;base64," + base64.b64encode(tmp_jpg.read_bytes()).decode("ascii")
@@ -2976,7 +3945,7 @@ def _video_frames_to_data_uri(video_path: Path) -> str:
         proc = subprocess.run(
             [ffmpeg, "-y", "-v", "error", *inputs, "-filter_complex", graph, "-q:v", "4", "-frames:v", "1", str(tmp_jpg)],
             capture_output=True,
-            timeout=30,
+            timeout=30, encoding="utf-8", errors="replace",
         )
         if proc.returncode != 0 or not tmp_jpg.is_file() or tmp_jpg.stat().st_size == 0:
             raise HTTPException(status_code=500, detail="从原视频抽取画面失败，请确认视频文件完整。")
@@ -3763,13 +4732,64 @@ def _worker_gen_video(req: VideoGenReq, cfg: dict[str, Any], vram_tier: str) -> 
         str(req.seed),
     ]
 
-    if req.seconds > 10:
+    # 长视频分窗：默认关闭。原因：--window-rope local 会让每个窗口的位置编码从 0 开始，
+    # 模型把每窗都当"开场"重演，导致 15 秒视频出现 5 秒内容循环（详见 h3_prompt_format 相关验证）。
+    # 实测 15 秒 / 362 帧一次性渲染在 16GB 显存下峰值约 10.7GB，不 OOM，画面连贯。
+    # 如需回退旧行为（显存更紧张时），在 studio_config.json 设 "long_video_window": "on"；
+    # 也可在单次请求用 extra_args 显式加 --window-frames 141 --window-overlap 39 --window-rope local。
+    if req.seconds > 10 and str(cfg.get("long_video_window", "off")).lower() in ("on", "true", "1"):
         cmd += ["--window-frames", "141", "--window-overlap", "39", "--window-rope", "local"]
         if policy != "quality":
             cmd += ["--spark", "on"]
 
     cmd += parse_extra_cli_args(req.extra_args)
     prompt = req.prompt.strip()
+
+    # 服务端兜底（对齐 8899 comfyUI MCP 的 format_h3_ref_prompt_auto）：
+    # 有参考素材时，把自由格式提示词强制整理成 H3 官方六段 —— 拆 [Shot N]、
+    # 按总时长排时间戳、台词包 <d>[Chinese]、无台词镜头补静默约束。
+    # 这一步同时解决长视频分窗时"每个窗口都演一遍全部内容"的循环问题：
+    # 每个镜头带绝对时间戳，模型在分窗渲染时能定位到当前窗口该演哪一段。
+    # 幂等：已是完整六段则原样返回。不做中译英；中文正文只告警不阻断。
+    _n_refs = 0
+    if submode == "multiref":
+        _n_refs = sum(1 for x in req.ref_items
+                      if x.strip() and not _is_video_path(x) and not _is_audio_path(x))
+    elif submode == "fl2va":
+        _n_refs = (1 if req.first_frame.strip() else 0) + (1 if req.last_frame.strip() else 0)
+    elif req.ref_image.strip():
+        _n_refs = 1
+    if _n_refs > 0:
+        _before = prompt
+        prompt, _did_fmt = format_h3_ref_prompt_auto(prompt, duration=req.seconds, n_images=_n_refs)
+        if _did_fmt:
+            TASKS.log(f"提示词已按 H3 六段规范自动整理（{len(_before)} → {len(prompt)} 字符，{req.seconds}秒，{_n_refs}张参考图）")
+
+    # 画面限定句必须无条件注入（对齐 8899 的 detail.append(_PHYSICAL_FRAME_CLAUSE)）。
+    # 旧逻辑把它绑在 _did_fmt 上：完整六段提示词会直接返回 False，限定句永远不会注入，
+    # H3 于是把 <d> 里的中文台词烧成画面字幕。ensure_visual_purity 幂等，重复调用安全。
+    _before_purity = prompt
+    prompt = ensure_visual_purity(prompt)
+    if prompt != _before_purity:
+        TASKS.log("已注入画面限定句：可见帧只有物理场景，台词仅属音轨（防止字幕烧录）")
+
+    # 提交前硬拦截（对齐 8899 comfy_mcp_http.py）：
+    # H3 会把六段正文里的中文（<d> 台词除外）直接烧成画面字幕。
+    # 用户没明确要求字幕时，画面必须干净 —— 含中文正文一律拒绝提交，
+    # 逼调用方（LibTV Agent / 网页用户）把正文改成英文，台词原文保留在 <d>[Chinese]。
+    if has_cjk_outside_dialogue(prompt):
+        raise RuntimeError(
+            "提示词六段正文含中文（<d> 台词除外），MiniMax H3 会把中文烧成画面字幕，已阻止生成。"
+            "请把 subject_definitions / summary / retention_analysis / detailed_description / "
+            "overall_soundscape / non_diegetic_music 六段正文全部改写成英文；"
+            "只有角色台词原文保留在 <d>[Chinese] ...</d> 里（不翻译、不改写）。"
+            "若用户确实要求画面出现某个招牌/标题文字，才用英文双引号逐字写出。"
+        )
+
+    # 提交前校验（对齐 8899）：胡言乱语/乱码字幕/角色名误当台词的风险提示
+    _prompt_warns = validate_h3_prompt(prompt)
+    for _w in _prompt_warns:
+        TASKS.log("⚠ 提示词风险：" + _w)
 
     if submode == "fl2va":
         help_txt = _get_tela_render_help()
@@ -3836,6 +4856,8 @@ def _worker_gen_video(req: VideoGenReq, cfg: dict[str, Any], vram_tier: str) -> 
         "kind": "video",
         "url": f"/outputs/videos/{out_name}",
         "name": out_name,
+        "prompt": prompt,
+        "prompt_warnings": _prompt_warns,
     }
 
 
@@ -4130,36 +5152,317 @@ def _apply_workflow_to_req(req) -> None:
 
 
 @app.post("/api/generate/image")
-def api_gen_image(req: ImageGenReq) -> dict[str, Any]:
+def api_gen_image(req: ImageGenReq, request: Request) -> dict[str, Any]:
+    source = _request_source(request)
     _apply_workflow_to_req(req)
     cfg = load_config()
     if not cfg.get("models_dir"):
         raise HTTPException(status_code=400, detail="请先配置模型目录")
     doc = run_tela_doctor(cfg["models_dir"])
-    TASKS.start_task("generate", "生成超清图像", _worker_gen_image, req, cfg, doc["vram_total_gb"])
+    refs = list(req.ref_images or []) + ([req.ref_image] if req.ref_image else [])
+    queue_entry = {
+        "label": "生成超清图像", "kind": "image", "source": source,
+        "payload": {"workflow": req.workflow, "prompt": req.prompt, "refs": refs},
+        "params": {"workflow": req.workflow, "prompt": req.prompt, "size": req.megapixels,
+                   "aspect": req.aspect, "seed": req.seed, "refs": refs},
+    }
+    TASKS.start_task("generate", "生成超清图像", _worker_gen_image, req, cfg, doc["vram_total_gb"],
+                     queue_entry=queue_entry)
     return {"ok": True}
 
 
 @app.post("/api/generate/video")
-def api_gen_video(req: VideoGenReq) -> dict[str, Any]:
+def api_gen_video(req: VideoGenReq, request: Request) -> dict[str, Any]:
+    source = _request_source(request)
+    # 提交前校验素材：缺文件直接 400 拒绝，不占显存、不产生注定失败的任务
+    missing = _missing_material_paths(_req_material_paths(req))
+    if missing:
+        raise HTTPException(status_code=400, detail="素材缺失，无法生成：" + "；".join(missing) + "。请重新上传或在原路径放回该文件后再试。")
     _apply_workflow_to_req(req)
     cfg = load_config()
     if not cfg.get("models_dir"):
         raise HTTPException(status_code=400, detail="请先配置模型目录")
     doc = run_tela_doctor(cfg["models_dir"])
-    TASKS.start_task("generate", f"生成 {req.seconds} 秒有声视频", _worker_gen_video, req, cfg, doc["vram_total_gb"])
+    refs = list(req.ref_items or []) + ([req.ref_image] if req.ref_image else [])
+    title = f"生成 {req.seconds} 秒有声视频"
+    queue_entry = {
+        "label": title, "kind": "video", "source": source,
+        "payload": {"workflow": req.workflow, "prompt": req.prompt, "refs": refs},
+        "params": {"workflow": req.workflow, "prompt": req.prompt, "seconds": req.seconds,
+                   "size": req.size, "steps": req.steps, "seed": req.seed, "refs": refs},
+    }
+    TASKS.start_task("generate", title, _worker_gen_video, req, cfg, doc["vram_total_gb"],
+                     queue_entry=queue_entry)
     return {"ok": True}
 
 
+# ==============================================================================
+# Batch Queue API（单 GPU 串行队列）
+# ==============================================================================
+class BatchJobReq(BaseModel):
+    label: str = ""                  # 场景名
+    workflow: str = "pika_2step"     # 工作流预设名
+    kind: str = ""                   # image | video；留空时按工作流预设的 kind 推断，默认 video
+    prompt: str = ""
+    refs: list[str] = []             # 参考图绝对路径
+    overrides: dict[str, Any] = {}   # seconds/size/steps/seed 等，优先级最高
+
+
+class BatchSubmitReq(BaseModel):
+    jobs: list[BatchJobReq]
+    on_error: str = "continue"       # continue | stop
+
+
+def _batch_job_kind(job: BatchJobReq) -> str:
+    """推断批量任务类型：显式 kind 优先 → 工作流预设 kind → 默认 video。
+
+    生图（image）走自然语言提示词，不套视频的 H3 六段 / 中文正文拦截规则。
+    """
+    explicit = str(getattr(job, "kind", "") or "").strip().lower()
+    if explicit in ("image", "img", "图片", "生图", "photo", "picture"):
+        return "image"
+    if explicit in ("video", "视频", "vid", "clip"):
+        return "video"
+    wf = load_workflows().get("workflows", {}).get(job.workflow or "")
+    if isinstance(wf, dict):
+        wf_kind = str(wf.get("kind") or "").strip().lower()
+        if wf_kind in ("image", "img", "photo", "picture"):
+            return "image"
+    return "video"
+
+
+def _request_source(request: Request) -> str:
+    """识别任务触发来源：mcp（外部 Agent / MCP 客户端）或 local（本软件前端）。
+
+    优先级：
+    1) 显式 X-Tela-Source 头（两套 MCP 桥接都会带 mcp）—— 最可靠；
+    2) 无头时按 User-Agent 兜底：浏览器前端（Mozilla/Chrome/Edge/Firefox）
+       归为 local；python-requests / curl / aiohttp / 各类 SDK 等程序化
+       客户端归为 mcp。这样即使第三方/旧版 MCP 客户端没带头也不会误判；
+    3) 都取不到时归为 local（保守）。
+
+    「本地」严格指在当前软件前端页面直接操作，其它一律算外部触发。
+    """
+    try:
+        val = str(request.headers.get("X-Tela-Source") or "").strip().lower()
+        if val in ("mcp", "libtv", "agent"):
+            return "mcp"
+        if val in ("local", "web", "frontend"):
+            return "local"
+        ua = str(request.headers.get("User-Agent") or "").lower()
+        if ua:
+            # 浏览器前端 = 本地操作
+            if (ua.startswith("mozilla/") or "chrome/" in ua or "edg/" in ua
+                    or "firefox/" in ua or "safari/" in ua or "webkit/" in ua):
+                return "local"
+            # 其它程序化客户端（python-requests / urllib / curl / SDK / MCP）= 外部触发
+            return "mcp"
+    except Exception:
+        pass
+    return "local"
+
+
+def _result_file_exists(result: Any) -> bool:
+    """成片源文件是否仍存在：result.url 形如 /outputs/videos/xxx.mp4。"""
+    if not isinstance(result, dict):
+        return False
+    url = str(result.get("url") or "")
+    if not url.startswith("/outputs/"):
+        return False
+    rel = url[len("/outputs/"):]
+    if not rel or ".." in rel:
+        return False
+    try:
+        return (OUTPUT_DIR / rel).is_file()
+    except OSError:
+        return False
+
+
+def _batch_public_state(st: dict[str, Any] | None) -> dict[str, Any]:
+    if not st:
+        return {"batch_id": "", "status": "idle", "items": [], "total": 0}
+    items = []
+    for it in st.get("items", []):
+        result = it.get("result")
+        items.append({
+            "id": it.get("id", ""), "index": it.get("index", 0), "label": it.get("label", ""),
+            "workflow": it.get("payload", {}).get("workflow", ""),
+            "status": it.get("status", "waiting"), "error": it.get("error", ""),
+            "elapsed": it.get("elapsed", 0), "result": result,
+            "result_exists": _result_file_exists(result),
+            "params": it.get("params", {}), "retry_of": it.get("retry_of", ""),
+            "progress": int(it.get("progress") or 0),
+            "progress_stage": it.get("progress_stage", ""),
+            "source": it.get("source", "unknown"),
+            "kind": it.get("kind", "") or it.get("payload", {}).get("kind", ""),
+        })
+    return {
+        "batch_id": st.get("batch_id", ""), "status": st.get("status", "running"),
+        "total": len(items), "items": items,
+        "created_at": st.get("created_at", ""), "finished_at": st.get("finished_at", ""),
+        "on_error": st.get("on_error", "continue"),
+    }
+
+
+@app.post("/api/batch/submit")
+def api_batch_submit(req: BatchSubmitReq, request: Request) -> dict[str, Any]:
+    source = _request_source(request)
+    if not req.jobs:
+        raise HTTPException(status_code=400, detail="任务列表不能为空")
+    if len(req.jobs) > 100:
+        raise HTTPException(status_code=400, detail="单次最多 100 个任务")
+    if TASKS.running or TASKS.pending or (TASKS.batch_state and TASKS.batch_state.get("status") == "running"):
+        raise HTTPException(status_code=409, detail="当前有批次正在执行，请等待完成或先停止")
+    batch_id = datetime.datetime.now().strftime("B%m%d_%H%M%S") + f"_{os.getpid() % 1000:03d}"
+    items: list[dict[str, Any]] = []
+    pending: deque[dict[str, Any]] = deque()
+    # 提交前统一校验素材：汇总全部缺失项，一次性返回，避免排队后才发现缺文件
+    material_errors: list[str] = []
+    for i, job in enumerate(req.jobs):
+        miss = _missing_material_paths(list(job.refs or []))
+        if miss:
+            material_errors.append(f"第 {i + 1} 个任务（{job.label or '未命名'}）：" + "；".join(miss))
+    if material_errors:
+        raise HTTPException(status_code=400, detail="素材缺失，无法提交批次：\n" + "\n".join(material_errors) + "\n请重新上传或在原路径放回文件后再试。")
+    for i, job in enumerate(req.jobs):
+        if not (job.prompt or "").strip():
+            raise HTTPException(status_code=400, detail=f"第 {i + 1} 个任务缺少提示词")
+        kind = _batch_job_kind(job)
+        payload: dict[str, Any] = {
+            "workflow": job.workflow, "prompt": job.prompt, "kind": kind,
+            "refs": job.refs, "overrides": dict(job.overrides or {}),
+        }
+        # 显式参数展开到顶层（overrides 优先级最高）
+        for k, v in (job.overrides or {}).items():
+            payload[k] = v
+        entry = {
+            "id": TASKS._new_job_id(), "index": i + 1,
+            "label": job.label or f"任务 {i + 1}", "kind": kind,
+            "source": source,
+            "status": "waiting", "payload": payload,
+            "params": {
+                "workflow": job.workflow, "seconds": (job.overrides or {}).get("seconds", 5),
+                "size": (job.overrides or {}).get("size", ""), "steps": (job.overrides or {}).get("steps", ""),
+                "seed": (job.overrides or {}).get("seed", ""),
+                "refs": job.refs, "prompt": job.prompt,
+            },
+        }
+        items.append(entry)
+        pending.append({"id": entry["id"], "index": i + 1, "label": entry["label"],
+                        "kind": kind, "payload": payload, "cancelled": False})
+    state = {
+        "batch_id": batch_id, "status": "running", "on_error": req.on_error,
+        "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "finished_at": "", "items": items,
+    }
+    with TASKS._batch_lock:
+        TASKS.batch_state = state
+        TASKS.pending = pending
+        TASKS._save_batch_state()
+    TASKS._pump_batch()
+    return {"ok": True, "batch_id": batch_id, "total": len(items)}
+
+
+@app.get("/api/batch/status")
+def api_batch_status(batch_id: str = "") -> dict[str, Any]:
+    with TASKS._batch_lock:
+        if batch_id:
+            st = TASKS.batch_history.get(batch_id)
+            # 内存没有则从磁盘补载（兼容中台重启 / 历史批次未预热）
+            if not st:
+                disk_st = TASKS._load_batch_state_from_disk(batch_id)
+                if disk_st:
+                    TASKS.batch_history[batch_id] = disk_st
+                    st = disk_st
+            if st and batch_id != (TASKS.batch_state or {}).get("batch_id", ""):
+                return _batch_public_state(st)
+            st = TASKS.batch_state if (TASKS.batch_state or {}).get("batch_id") == batch_id else st
+        else:
+            st = TASKS.batch_state
+    return _batch_public_state(st)
+
+
+@app.get("/api/batch/list")
+def api_batch_list(
+    page: int = 1, page_size: int = 50,
+    status: str = "", q: str = "",
+) -> dict[str, Any]:
+    """历史批次列表：分页 + 状态筛选 + 关键词搜索（批次号/标签/提示词）。"""
+    page = max(1, page)
+    page_size = max(1, min(page_size, 200))
+    cur_bid = (TASKS.batch_state or {}).get("batch_id", "")
+    with TASKS._batch_lock:
+        batches = []
+        for bid, st in TASKS.batch_history.items():
+            pub = _batch_public_state(st)
+            items = pub.get("items", [])
+            done = sum(1 for it in items if it.get("status") == "done")
+            failed = sum(1 for it in items if it.get("status") == "failed")
+            cancelled = sum(1 for it in items if it.get("status") == "cancelled")
+            row = {
+                "batch_id": bid, "status": pub["status"], "total": pub["total"],
+                "done": done, "failed": failed, "cancelled": cancelled,
+                "created_at": pub.get("created_at", ""), "finished_at": pub.get("finished_at", ""),
+                "is_current": bid == cur_bid,
+            }
+            if status and row["status"] != status:
+                continue
+            if q:
+                hay = (bid + " " + " ".join(str(it.get("label", "")) for it in items)
+                       + " " + " ".join(str((it.get("params") or {}).get("prompt", "")) for it in items)).lower()
+                if q.lower() not in hay:
+                    continue
+            batches.append(row)
+    batches.sort(key=lambda r: r.get("created_at", ""), reverse=True)
+    total = len(batches)
+    start = (page - 1) * page_size
+    return {
+        "batches": batches[start:start + page_size],
+        "total": total, "page": page, "page_size": page_size,
+        "has_more": start + page_size < total,
+    }
+
+
+@app.post("/api/batch/cancel")
+def api_batch_cancel(req: dict[str, Any] | None = None) -> dict[str, Any]:
+    body = req or {}
+    return TASKS._batch_cancel(str(body.get("job_id") or ""))
+
+
+@app.post("/api/batch/retry")
+def api_batch_retry(request: Request, req: dict[str, Any] | None = None) -> dict[str, Any]:
+    body = req or {}
+    ids = body.get("job_ids") or ([body["job_id"]] if body.get("job_id") else [])
+    source = _request_source(request)
+    return TASKS._batch_retry([str(x) for x in ids], source=source)
+
+
+@app.post("/api/batch/item/delete")
+def api_batch_item_delete(req: dict[str, Any] | None = None) -> dict[str, Any]:
+    """从队列/历史批次移除单个任务（不删源文件）。"""
+    body = req or {}
+    return TASKS._batch_delete_item(
+        str(body.get("job_id") or ""), str(body.get("batch_id") or "")
+    )
+
+
 @app.post("/api/generate/swap")
-def api_gen_swap(req: SwapGenReq) -> dict[str, Any]:
+def api_gen_swap(req: SwapGenReq, request: Request) -> dict[str, Any]:
+    source = _request_source(request)
     _apply_workflow_to_req(req)
     cfg = load_config()
     if not cfg.get("models_dir"):
         raise HTTPException(status_code=400, detail="请先配置模型目录")
     doc = run_tela_doctor(cfg["models_dir"])
     label = "极速换人 (5秒试片)" if req.duration_mode == "preview_5s" else "极速换人 (一镜到底全长)"
-    TASKS.start_task("generate", label, _worker_gen_swap, req, cfg, doc["vram_total_gb"])
+    refs = [x for x in [req.role_image, req.guide_video] if x]
+    queue_entry = {
+        "label": label, "kind": "video", "source": source,
+        "payload": {"workflow": req.workflow, "prompt": req.custom_prompt or req.role_desc, "refs": refs},
+        "params": {"workflow": req.workflow, "prompt": req.custom_prompt or req.role_desc, "refs": refs},
+    }
+    TASKS.start_task("generate", label, _worker_gen_swap, req, cfg, doc["vram_total_gb"],
+                     queue_entry=queue_entry)
     return {"ok": True}
 
 

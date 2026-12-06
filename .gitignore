@@ -1,5 +1,6 @@
 # 上游 sfumato-ai/tela 二进制与资产（用户自行从官方 Releases 获取，严禁提交）
-bin/
+bin/*
+!bin/tela.version
 assets/
 include/
 lib/
@@ -17,6 +18,9 @@ studio_config.json
 outputs/
 models/
 dist_fan_bundle/
+
+# Node 依赖（Electron/rcedit 由 npm install 恢复；带品牌图标的 TelaStudio.exe 由 desktop/setup-exe.js 启动前生成）
+node_modules/
 
 # Python 字节码与临时文件
 __pycache__/
@@ -38,6 +42,13 @@ Thumbs.db
 # README 截图是仓库资产，需豁免上面的 *.png 排除规则
 !screenshots/
 !screenshots/*.png
+
+# 品牌图标是仓库资产（窗口 ico + 顶栏深/浅品牌图），需豁免排除规则
+!studio/static/brand/
+!studio/static/brand/*.png
+!desktop/*.ico
+
+# Tela 主程序版本标记 tela.version 已在上方 bin/* 后豁免，随仓库分发；tela.exe 本体仍忽略
 
 # 审核用草稿，不进仓库
 README.draft.md
