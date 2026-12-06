@@ -2,6 +2,8 @@
 
 # Tela - MiniMax H3 - Studio
 
+<a href="./README.en.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue" alt="Language"></a> <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-blue" alt="Release"></a> <a href="https://github.com/sfumato-ai/tela"><img src="https://img.shields.io/badge/Best%20Engine-tela%20v0.4.7-green" alt="Best Engine"></a>
+
 [English](./README.en.md)
 
 Tela - MiniMax H3 - Studio 是一个**纯本地运行**的 AI 视频 / 图片创作中台，把 [MiniMax-H3](https://github.com/MiniMax-AI/MiniMax-H3) 模型的命令行工具 [sfumato-ai/tela](https://github.com/sfumato-ai/tela) 包装成一套开箱即用的图形界面。上传素材、填好描述、点按钮即可出图出片，所有计算都在你自己的电脑上完成，无需云端账号。
@@ -23,24 +25,24 @@ Tela - MiniMax H3 - Studio 是一个**纯本地运行**的 AI 视频 / 图片创
 | :-------------------------------------------: | :-------------------------------------------: |
 | ![图片生成页面](./screenshots/image-generation.png) | ![视频生成页面](./screenshots/video-generation.png) |
 
-|                   📋 任务队列                   |                    🗂️ 作品库                    |
-| :-------------------------------------------: | :-------------------------------------------: |
+|                 📋 任务队列                 |               🗂️ 作品库               |
+| :-------------------------------------: | :---------------------------------: |
 | ![任务队列界面](./screenshots/task-queue.png) | ![作品库页面](./screenshots/library.png) |
 
-|                    🔍 作品详情                    |                🧭 首次配置向导                |
-| :-------------------------------------------: | :---------------------------------------: |
+|                  🔍 作品详情                 |                 🧭 首次配置向导                 |
+| :--------------------------------------: | :---------------------------------------: |
 | ![作品详情页面](./screenshots/work-detail.png) | ![首次配置向导](./screenshots/setup-wizard.png) |
 
-|                    ☀️ 亮色主题                    |                    🌙 暗色主题                    |
-| :-------------------------------------------: | :-------------------------------------------: |
+|                 ☀️ 亮色主题                |                🌙 暗色主题                |
+| :------------------------------------: | :-----------------------------------: |
 | ![亮色主题](./screenshots/theme-light.png) | ![暗色主题](./screenshots/theme-dark.png) |
 
-|                  ⚙️ 设置与 MCP 配置                  |              📖 用法与提示词宝典              |
-| :-------------------------------------------: | :---------------------------------: |
+|                ⚙️ 设置与 MCP 配置               |             📖 用法与提示词宝典             |
+| :----------------------------------------: | :---------------------------------: |
 | ![MCP 配置项](./screenshots/settings-mcp.png) | ![用法与宝典页面](./screenshots/guide.png) |
 
-|                    📊 性能监控                    |
-| :-------------------------------------------: |
+|                     📊 性能监控                    |
+| :--------------------------------------------: |
 | ![监控状态](./screenshots/performance-monitor.png) |
 
 ---
@@ -49,36 +51,17 @@ Tela - MiniMax H3 - Studio 是一个**纯本地运行**的 AI 视频 / 图片创
 
 ### 核心功能模块
 
-<table>
-<thead>
-<tr>
-<th style="white-space:nowrap;text-align:left;">模块</th>
-<th style="text-align:left;">说明</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="white-space:nowrap;">🎨 <strong>图片生成</strong></td>
-<td>输入画面描述即可出图，支持 1~9 张参考图多参组合。<br>输出 4MP(2K) / 8MP(4K) / 16MP(5K) 超清，画幅 9:16 / 3:4 / 16:9 / 1:1 / 21:9 可选。<br>可挂 LoRA、指定随机种子，AI 看参考图自动写提示词；成片带完整参数记录。</td>
-</tr>
-<tr>
-<td style="white-space:nowrap;">🎬 <strong>视频生成</strong></td>
-<td>三种 H3 原生模式：<strong>文生 / 单图</strong>、<strong>多参组合 (Ref2VA)</strong>（最多 12 路图片 / 视频 / 音频参考）、<strong>首尾帧 (FL2VA)</strong>（起止画面自动补运镜与音效）。<br>8 种画幅 + 360p～1080p 分辨率 + 3~20 秒时长，成片带同步立体声。<br>六段式提示词规范化（中文台词、默认无字幕），AI 按模式自动写提示词，支持 LoRA / 种子 / 步数微调。</td>
-</tr>
-<tr>
-<td style="white-space:nowrap;">🎭 <strong>视频换人</strong></td>
-<td>上传参考角色与原视频，自动识别并替换人物，支持真人写实 / 3D 卡通 / 二次元三种风格。<br>可追加服装 / 道具 / 场景参考图、多视角三视图（只渲染 1 个角色）。<br>5 秒极速试片预览 + 短视频 / 60 秒以上长视频；音轨可选锁定原声或让 AI 重新生成立体声，AI 自动识别角色外观。</td>
-</tr>
-<tr>
-<td style="white-space:nowrap;">🧩 <strong>MCP 服务</strong></td>
-<td>中台一键常驻：桥接自动拉起、登录自启、异常自恢复，提供 <strong>24 个工具</strong>供外部软件 / Agent 直接调用（生图、生视频、换人、方案、队列、状态等）。<br>Streamable HTTP 接入，设置里可一键复制接入地址、查看服务状态、启停与日志，支持开机自启。<br>工具返回值注入规划规则，约束外部 Agent 不拆段拼接、不弹确认、不翻旧产物；任务标注 MCP 来源，队列实时可见。</td>
-</tr>
-<tr>
-<td style="white-space:nowrap;">🤖 <strong>AI 辅助</strong></td>
-<td>填任意 OpenAI 兼容接口（智谱 / DeepSeek / 通义 / OpenAI / Ollama 等）的地址、Key 和模型名，即可让大模型<strong>看图写提示词、自动识别素材</strong>（换掉谁 / 换成谁、角色外观）；不配置也能正常用全部生成功能。<br>生图 / 视频 / 换人面板均有「AI 写提示词」，按模式自动套用六段式与参考图标签。<br>H3 提示词自动规范化（六段正文、中文台词、静默约束）+ 提交前四道校验，避免画面烧字幕与音轨乱语。</td>
-</tr>
-</tbody>
-</table>
+<table data-sc-row-header="true"><thead><tr><th><p style="text-align:left">模块</p></th><th><p style="text-align:left">说明</p></th></tr></thead><tbody><tr><td><p>🎨 <strong>图片生成</strong></p></td><td><p>输入画面描述即可出图，支持 1~9 张参考图多参组合。
+输出 4MP(2K) / 8MP(4K) / 16MP(5K) 超清，画幅 9:16 / 3:4 / 16:9 / 1:1 / 21:9 可选。
+可挂 LoRA、指定随机种子，AI 看参考图自动写提示词；成片带完整参数记录。</p></td></tr><tr><td><p>🎬 <strong>视频生成</strong></p></td><td><p>三种 H3 原生模式：<strong>文生 / 单图</strong>、<strong>多参组合 (Ref2VA)</strong>（最多 12 路图片 / 视频 / 音频参考）、<strong>首尾帧 (FL2VA)</strong>（起止画面自动补运镜与音效）。
+8 种画幅 + 360p～1080p 分辨率 + 3~20 秒时长，成片带同步立体声。
+六段式提示词规范化（中文台词、默认无字幕），AI 按模式自动写提示词，支持 LoRA / 种子 / 步数微调。</p></td></tr><tr><td><p>🎭 <strong>视频换人</strong></p></td><td><p>上传参考角色与原视频，自动识别并替换人物，支持真人写实 / 3D 卡通 / 二次元三种风格。
+可追加服装 / 道具 / 场景参考图、多视角三视图（只渲染 1 个角色）。
+5 秒极速试片预览 + 短视频 / 60 秒以上长视频；音轨可选锁定原声或让 AI 重新生成立体声，AI 自动识别角色外观。</p></td></tr><tr><td><p>🧩 <strong>MCP 服务</strong></p></td><td><p>中台一键常驻：桥接自动拉起、登录自启、异常自恢复，提供 <strong>24 个工具</strong>供外部软件 / Agent 直接调用（生图、生视频、换人、方案、队列、状态等）。
+Streamable HTTP 接入，设置里可一键复制接入地址、查看服务状态、启停与日志，支持开机自启。
+工具返回值注入规划规则，约束外部 Agent 不拆段拼接、不弹确认、不翻旧产物；任务标注 MCP 来源，队列实时可见。</p></td></tr><tr><td><p>🤖 <strong>AI 辅助</strong></p></td><td><p>填任意 OpenAI 兼容接口（智谱 / DeepSeek / 通义 / OpenAI / Ollama 等）的地址、Key 和模型名，即可让大模型<strong>看图写提示词、自动识别素材</strong>（换掉谁 / 换成谁、角色外观）；不配置也能正常用全部生成功能。
+生图 / 视频 / 换人面板均有「AI 写提示词」，按模式自动套用六段式与参考图标签。
+H3 提示词自动规范化（六段正文、中文台词、静默约束）+ 提交前四道校验，避免画面烧字幕与音轨乱语。</p></td></tr></tbody></table>
 
 ### 📋 批量任务队列
 

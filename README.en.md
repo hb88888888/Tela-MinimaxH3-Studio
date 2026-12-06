@@ -2,6 +2,8 @@
 
 # Tela - MiniMax H3 - Studio
 
+<a href="./README.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue" alt="Language"></a> <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-blue" alt="Release"></a> <a href="https://github.com/sfumato-ai/tela"><img src="https://img.shields.io/badge/Best%20Engine-tela%20v0.4.7-green" alt="Best Engine"></a>
+
 [中文](./README.md)
 
 Tela - MiniMax H3 - Studio is a **fully local** AI video / image creation studio. It wraps the command-line tool [sfumato-ai/tela](https://github.com/sfumato-ai/tela) for the [MiniMax-H3](https://github.com/MiniMax-AI/MiniMax-H3) model in a ready-to-use graphical interface. Upload your materials, describe what you want, click a button, and get images or videos — all computation happens on your own machine, with no cloud account required.
