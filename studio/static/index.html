@@ -6470,9 +6470,8 @@ async function verCheckUpdate(force) {
   try {
     const d = await api('/api/check-update' + (force === true ? '?force=1' : ''));
     const renderCard = (info, curId, hintId, actionsId, label) => {
-      const cur = document.getElementById(curId);
       const actions = document.getElementById(actionsId);
-      if (cur) cur.textContent = info && info.current ? 'v' + info.current : '未知';
+      // 当前版本只由 /api/local-versions 提供，检查更新绝不覆盖它
       if (actions) actions.innerHTML = '';
       if (!info) { setHint(hintId, 'warn', '未能获取版本信息'); return; }
       if (info.status === 'update') {
