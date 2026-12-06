@@ -50,6 +50,9 @@ Thumbs.db
 
 # Tela 主程序版本标记 tela.version 已在上方 bin/* 后豁免，随仓库分发；tela.exe 本体仍忽略
 
+# 升级前的本地备份目录（含旧版大体积 DLL），不进仓库
+_backup-*/
+
 # 审核用草稿，不进仓库
 README.draft.md
 README.md.new

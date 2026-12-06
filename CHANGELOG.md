@@ -19,9 +19,14 @@
 
 ### Added
 
-- README.md / README.en.md：标题下方新增 shields.io 语言 / 版本 / 引擎徽章行（English | 简体中文、Release v1.1.0、Best Engine tela v0.4.7），HTML 单行横排，三个徽章均可点击跳转（语言切中英文、Release 到 v1.1.0 tag、引擎到 tela 官方仓库）；修复 Markdown 嵌套写法在 GitHub / Hugging Face 渲染成竖排或源码的问题
+- README.md / README.en.md：标题下方 shields.io 语言 / 版本 / 引擎徽章行（English | 简体中文、Release v1.1.0、Best Engine tela v0.4.37），HTML 单行横排，三个徽章均可点击跳转（语言切中英文、Release 到 v1.1.0 tag、引擎到 tela 官方仓库）；修复 Markdown 嵌套写法在 GitHub / Hugging Face 渲染成竖排或源码的问题
 
 ### Changed
+
+- README.md / README.en.md：引擎徽章由 tela v0.4.7 更新为 v0.4.37，与实际升级后的引擎版本一致
+- Tela 引擎：从 v0.4.7（abi v2）升级到官方最新 v0.4.37（abi v3），整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_12.dll / cudart64_12.dll；新增 v0.4.23 OpenAI HTTP API、v0.4.24 canvas 局部重绘 / FaceFix / RefMod / --shots、v0.4.35 --gpu-limit 显存节流、v0.4.36 Ref2VA 多参考视频等能力，旧调用参数保持兼容
+- assets/ 与 presets/：同步 v0.4.37 版本（新增 qwen3vl-act-scales.safetensors、qwen2-tokenizer 更新、viggle-remake.txt preset），0.4.37 依赖外部 act scales，缺失会导致生成时报 act_scales=missing
+- bin/tela.version：更新为 0.4.37，中台版本探测与「版本更新」页据此显示
 
 ### Fixed
 
