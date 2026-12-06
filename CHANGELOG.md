@@ -19,13 +19,17 @@
 
 ### Added
 
-- README.md / README.en.md：标题下方新增语言 / 版本 / 引擎徽章行（English | 简体中文、Release v1.1.0、Best Engine tela v0.4.7），三个徽章均可点击跳转（语言切中英文、Release 到 v1.1.0 tag、引擎到 tela 官方仓库）；徽章改为本地 SVG + Markdown 表格横排布局，兼容 GitHub / Hugging Face / WorkBuddy 预览面板，修复纯 Markdown 竖排与 HTML `<img>` 被转义成源码的问题
+- README.md / README.en.md：标题下方新增 shields.io 语言 / 版本 / 引擎徽章行（English | 简体中文、Release v1.1.0、Best Engine tela v0.4.7），HTML 单行横排，三个徽章均可点击跳转（语言切中英文、Release 到 v1.1.0 tag、引擎到 tela 官方仓库）；修复 Markdown 嵌套写法在 GitHub / Hugging Face 渲染成竖排或源码的问题
 
 ### Changed
 
 ### Fixed
 
+- README.md / README.en.md：徽章回退到 HTML 单行横排写法（撤销本地 SVG + 表格方案），GitHub / Hugging Face 线上显示正常；WorkBuddy 预览面板与实际线上渲染存在差异，属预览器自身限制，不再为迁就预览器改动 README
+
 ### Removed
+
+- screenshots/badges/：移除为兼容预览器临时下载的三个本地徽章 SVG（badge-language / badge-release / badge-engine）
 
 ---
 
