@@ -2819,6 +2819,15 @@ except Exception:
     _TELA_VERSION_CACHE = ""
 
 
+@app.get("/api/local-versions")
+def api_local_versions():
+    """仅返回本机版本号，不访问网络；版本更新页进入时即时展示。"""
+    return {
+        "client": CLIENT_VERSION,
+        "tela": _detect_tela_version() or "",
+    }
+
+
 @app.get("/api/check-update")
 def api_check_update(force: bool = False) -> dict[str, Any]:
     """同时比对客户端与本机的 Tela 主程序与各自 GitHub 最新 release；网络异常安全降级。

@@ -2616,7 +2616,7 @@
           </div>
           <div class="ver-card-body">
             <div class="ver-info">
-              <div class="ver-line">当前版本 <code id="verClientCur">未检查</code></div>
+              <div class="ver-line">当前版本 <code id="verClientCur">读取中…</code></div>
               <div class="ver-hint" id="verClientHint">尚未检查更新</div>
             </div>
             <div class="ver-actions" id="verClientActions"></div>
@@ -2630,7 +2630,7 @@
           </div>
           <div class="ver-card-body">
             <div class="ver-info">
-              <div class="ver-line">当前版本 <code id="verTelaCur">未检查</code></div>
+              <div class="ver-line">当前版本 <code id="verTelaCur">读取中…</code></div>
               <div class="ver-hint" id="verTelaHint">尚未检查更新</div>
             </div>
             <div class="ver-actions" id="verTelaActions"></div>
@@ -2740,6 +2740,7 @@ const STATE = {
     'vid-multi': []
   },
   wasRunning: false,
+  sessionTaskStarted: false, // 本次会话是否由用户主动发起任务（防止上次遗留状态自动弹日志）
   lastRenderedUrl: '',
   currentStageUrl: '',
   currentStageItem: null,
@@ -5273,7 +5274,8 @@ function updateTaskBanner(t) {
   const sig = `${t.task_type || ''}:${t.title || ''}:${t.running ? '1' : '0'}`;
   if (t.running && !STATE.wasRunning) {
     STATE.logDismissedByUser = false;
-    if (t.task_type === 'download' || t.task_type === 'env_fix' || t.task_type === 'quantize') {
+    // 仅本次会话由用户发起任务时才自动展开日志，避免启动时被上次遗留状态弹窗
+    if (STATE.sessionTaskStarted && (t.task_type === 'download' || t.task_type === 'env_fix' || t.task_type === 'quantize')) {
       showLogPanel();
     }
   }
@@ -5285,7 +5287,7 @@ function updateTaskBanner(t) {
   } else if (t.last_error) {
     if (!STATE.currentStageUrl && title) title.textContent = `⚠️ 执行未完成：${t.title || ''}`;
     prog.textContent = `⚠️ ${t.last_error}`;
-    if (!STATE.logDismissedByUser) showLogPanel();
+    if (!STATE.logDismissedByUser && STATE.sessionTaskStarted) showLogPanel();
   } else if (t.last_result && t.last_result.url) {
     prog.textContent = `✅ 已完成 · 成片已展示在下方，同时自动保存在 outputs 文件夹`;
     if (STATE.lastRenderedUrl !== t.last_result.url) {
@@ -5826,6 +5828,7 @@ function showLogPanel() {
 }
 
 function openLogPanelForNewTask() {
+  STATE.sessionTaskStarted = true;
   STATE.logDismissedByUser = false;
   if (STATE.view === 'guide') switchView('swap');
   showLogPanel();
@@ -6406,6 +6409,7 @@ function setSettingsTab(tab) {
   // 「版本更新」仅在用户点击「检查更新」时触发，进入 tab 不自动请求外网
   // 「MCP 配置」仅读取本地服务状态与开机自启开关（无外网请求）
   if (tab === 'mcp' && typeof mcpCfgRefresh === 'function') mcpCfgRefresh();
+  if (tab === 'update' && typeof verLoadLocalVersions === 'function') verLoadLocalVersions();
 }
 
 async function devCheckUpdate(force) {
@@ -6433,6 +6437,23 @@ async function devCheckUpdate(force) {
     hint.textContent = '⚠ 网络连接失败，暂时无法检查更新';
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '检查更新'; }
+  }
+}
+
+async function verLoadLocalVersions() {
+  const set = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = v ? 'v' + String(v).replace(/^v/, '') : '未知';
+  };
+  set('verClientCur', '读取中…');
+  set('verTelaCur', '读取中…');
+  try {
+    const d = await api('/api/local-versions');
+    set('verClientCur', d && d.client);
+    set('verTelaCur', d && d.tela);
+  } catch (e) {
+    set('verClientCur', '未知');
+    set('verTelaCur', '未知');
   }
 }
 
