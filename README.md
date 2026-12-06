@@ -2,7 +2,8 @@
 
 # Tela - MiniMax H3 - Studio
 
-<a href="./README.en.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue" alt="Language"></a> <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-blue" alt="Release"></a> <a href="https://github.com/sfumato-ai/tela"><img src="https://img.shields.io/badge/Best%20Engine-tela%20v0.4.7-green" alt="Best Engine"></a>
+| [![Language](./screenshots/badges/badge-language.svg)](./README.en.md) | [![Release](./screenshots/badges/badge-release.svg)](https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.1.0) | [![Best Engine](./screenshots/badges/badge-engine.svg)](https://github.com/sfumato-ai/tela) |
+| :---: | :---: | :---: |
 
 [English](./README.en.md)
 
