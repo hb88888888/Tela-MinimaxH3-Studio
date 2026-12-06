@@ -17,9 +17,14 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+---
+
+## [1.1.1] - 2026-12-07
+
 ### Added
 
-- README.md / README.en.md：标题下方 shields.io 语言 / 版本 / 引擎徽章行（English | 简体中文、Release v1.1.0、Best Engine tela v0.4.37），HTML 单行横排，三个徽章均可点击跳转（语言切中英文、Release 到 v1.1.0 tag、引擎到 tela 官方仓库）；修复 Markdown 嵌套写法在 GitHub / Hugging Face 渲染成竖排或源码的问题
+- README.md / README.en.md：标题下方 shields.io 语言 / 版本 / 引擎徽章行（English | 简体中文、Release v1.1.1、Best Engine tela v0.4.37），HTML 单行横排，三个徽章均可点击跳转（语言切中英文、Release 到 v1.1.1 tag、引擎到 tela 官方仓库）；修复 Markdown 嵌套写法在 GitHub / Hugging Face 渲染成竖排或源码的问题
+- RELEASE_NOTES_v1.1.1.md：独立发布说明文件，随 GitHub Release 一同发布
 
 ### Changed
 
@@ -27,6 +32,7 @@
 - Tela 引擎：从 v0.4.7（abi v2）升级到官方最新 v0.4.37（abi v3），整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_12.dll / cudart64_12.dll；新增 v0.4.23 OpenAI HTTP API、v0.4.24 canvas 局部重绘 / FaceFix / RefMod / --shots、v0.4.35 --gpu-limit 显存节流、v0.4.36 Ref2VA 多参考视频等能力，旧调用参数保持兼容
 - assets/ 与 presets/：同步 v0.4.37 版本（新增 qwen3vl-act-scales.safetensors、qwen2-tokenizer 更新、viggle-remake.txt preset），0.4.37 依赖外部 act scales，缺失会导致生成时报 act_scales=missing
 - bin/tela.version：更新为 0.4.37，中台版本探测与「版本更新」页据此显示
+- 发布包：zip 约 1.29GB → 约 1.4GB，新增 resources/assets/ 与 resources/presets/ 映射，解压根目录结构不变（tela studio.exe + outputs/）
 
 ### Fixed
 
@@ -102,5 +108,6 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.0...v1.1.0
