@@ -4042,7 +4042,7 @@ function onEditPromptEdit() {
 }
 
 /* ---------- @ 提及素材列表 ---------- */
-let EDIT_MENTION = { open: false, start: -1, query: '', items: [], idx: 0 };
+let EDIT_MENTION = { open: false, start: -1, query: '', items: [], idx: -1 };
 function editMentionSource() {
   const main = STATE.multiTrays['img-edit-main'] || [];
   const refs = STATE.multiTrays['img-edit-ref'] || [];
@@ -4052,7 +4052,7 @@ function editMentionSource() {
   return out;
 }
 function closeEditMention() {
-  EDIT_MENTION.open = false; EDIT_MENTION.start = -1; EDIT_MENTION.idx = 0;
+  EDIT_MENTION.open = false; EDIT_MENTION.start = -1; EDIT_MENTION.idx = -1;
   const p = document.getElementById('edit-mention-popup');
   if (p) { p.classList.add('hidden'); p.innerHTML = ''; }
 }
@@ -4112,7 +4112,7 @@ function renderEditMention() {
   const list = q ? all.filter(it => ('图片' + it.n).indexOf(q) >= 0 || (it.name || '').toLowerCase().indexOf(q) >= 0) : all;
   EDIT_MENTION.items = list;
   if (!list.length) { p.innerHTML = '<div class="mention-empty">没有匹配的素材</div>'; positionEditMention(p); return; }
-  if (EDIT_MENTION.idx >= list.length) EDIT_MENTION.idx = 0;
+  if (EDIT_MENTION.idx >= list.length) EDIT_MENTION.idx = -1;
   p.innerHTML = list.map((it, i) =>
         '<div class="mention-item' + (i === EDIT_MENTION.idx ? ' active' : '') + '" data-i="' + i + '" '
         + 'onmousedown="event.preventDefault()" onclick="applyEditMention(' + i + ')">'
@@ -4160,9 +4160,9 @@ function onEditPromptKeydown(e) {
   if (e.key === 'ArrowDown') {
     e.preventDefault(); if (n) { EDIT_MENTION.idx = (EDIT_MENTION.idx + 1) % n; renderEditMention(); }
   } else if (e.key === 'ArrowUp') {
-    e.preventDefault(); if (n) { EDIT_MENTION.idx = (EDIT_MENTION.idx - 1 + n) % n; renderEditMention(); }
+    e.preventDefault(); if (n) { EDIT_MENTION.idx = EDIT_MENTION.idx <= 0 ? (n - 1) : (EDIT_MENTION.idx - 1); renderEditMention(); }
   } else if (e.key === 'Enter' || e.key === 'Tab') {
-    if (n) { e.preventDefault(); applyEditMention(EDIT_MENTION.idx); }
+    if (n) { e.preventDefault(); applyEditMention(EDIT_MENTION.idx < 0 ? 0 : EDIT_MENTION.idx); }
   } else if (e.key === 'Escape') {
     e.preventDefault(); closeEditMention();
   }
