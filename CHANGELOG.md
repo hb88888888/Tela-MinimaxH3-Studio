@@ -17,6 +17,10 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+### Changed
+
+- 自述文件「Best Engine」徽章由 tela v0.4.37 更新为 v0.5.1，与 v1.2.0 Release 中「兼容 tela 最新版本 v0.5.1」的说明保持一致（README.md / README.en.md，GitHub 与 HuggingFace 两端同步）
+
 ---
 
 ## [1.2.0] - 2026-12-07
