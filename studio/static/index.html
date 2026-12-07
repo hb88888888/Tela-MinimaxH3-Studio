@@ -1619,6 +1619,12 @@
 
       <!-- ================= PANEL 2: IMAGE ================= -->
       <div id="panel-image" class="hidden">
+        <div class="seg-row" style="margin-bottom:14px;">
+          <button type="button" class="seg-item active" id="imgsub-gen" onclick="setImageSubmode('gen')">🖼️ 文生图</button>
+          <button type="button" class="seg-item" id="imgsub-edit" onclick="setImageSubmode('edit')">✏️ 图像编辑 <span style="font-size:9px;background:#ff7a45;color:#fff;padding:1px 5px;border-radius:8px;">NEW</span></button>
+        </div>
+
+        <div id="img-box-gen">
         <div class="step-block">
           <div class="step-title">
             <span><span class="step-num">1</span>描述想生成的画面</span>
@@ -1665,6 +1671,46 @@
           <div class="ref-tray" id="tray-img-multi"></div>
         </div>
 
+        </div><!-- /img-box-gen -->
+
+        <div id="img-box-edit" class="hidden">
+          <div class="step-block">
+            <div class="step-title"><span><span class="step-num">1</span>上传图像</span><span style="font-size:11.5px;color:var(--muted);">原图 + 参考图，最多 9 张</span></div>
+            <div class="tip-inline">🧩 <b>第一行</b>是要编辑的原图，固定为 <code>&lt;Picture 1&gt;</code>；<b>第二行</b>可追加人物 / 服装 / 场景参考图。点击缩略图即可把标签插入下方提示词。</div>
+            <div class="label-sm" style="margin-top:4px;">原图（要编辑的图片）<span style="color:var(--primary);">· 必填 1 张 · &lt;Picture 1&gt;</span></div>
+            <input type="file" id="file-img-edit-main" accept="image/*" class="hidden" onchange="handleEditFilePicked(event,'img-edit-main')" />
+            <div class="ref-tray" id="tray-img-edit-main"></div>
+            <div class="label-sm" style="margin-top:12px;">可选：参考图（人物 / 服装 / 场景）<span style="color:var(--muted);">· 最多 8 张 · &lt;Picture 2&gt;…</span></div>
+            <input type="file" id="file-img-edit-ref" accept="image/*" multiple class="hidden" onchange="handleEditFilePicked(event,'img-edit-ref')" />
+            <div class="ref-tray" id="tray-img-edit-ref"></div>
+          </div>
+
+          <div class="step-block">
+            <div class="step-title"><span><span class="step-num">2</span>描述你想怎么改</span></div>
+            <div class="prompt-editor">
+              <div id="img-edit-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="用自然语言说清改什么、保留什么；点击上方图片可插入 &lt;Picture N&gt; 标签" oninput="onEditPromptEdit()" onpaste="onEditPromptPaste(event)"></div>
+            </div>
+            <div class="chips">
+              <span class="chip" onclick="setEditPrompt('保留人物长相与姿势，仅更换背景与光线。')">👤 保留人物</span>
+              <span class="chip" onclick="setEditPrompt('保持构图与主体，把背景换成雨夜霓虹街头。')">🌃 换背景</span>
+              <span class="chip" onclick="setEditPrompt('保持人物与场景，把服装材质改为哑光黑色皮质。')">👗 换服装</span>
+              <span class="chip" onclick="setEditPrompt('保留画面内容，改为电影级逆光与柔和地面反光。')">💡 调光线</span>
+            </div>
+          </div>
+
+          <div class="step-block">
+            <div class="step-title"><span><span class="step-num">3</span>选择画面比例</span><span style="font-size:11px;color:var(--muted);">默认跟随原图</span></div>
+            <div class="ratio-picker" id="img-edit-ratio-picker">
+              <button type="button" class="ratio-tile active" data-aspect="follow" onclick="pickEditAspect('follow', this)"><span class="ratio-label" style="font-size:13px;">↔ 跟随原图</span></button>
+              <button type="button" class="ratio-tile" data-aspect="9:16" onclick="pickEditAspect('9:16', this)"><span class="ratio-frame" style="width:27px;height:48px;"></span><span class="ratio-label">9:16</span></button>
+              <button type="button" class="ratio-tile" data-aspect="3:4" onclick="pickEditAspect('3:4', this)"><span class="ratio-frame" style="width:31px;height:42px;"></span><span class="ratio-label">3:4</span></button>
+              <button type="button" class="ratio-tile" data-aspect="16:9" onclick="pickEditAspect('16:9', this)"><span class="ratio-frame" style="width:52px;height:29px;"></span><span class="ratio-label">16:9</span></button>
+              <button type="button" class="ratio-tile" data-aspect="1:1" onclick="pickEditAspect('1:1', this)"><span class="ratio-frame" style="width:38px;height:38px;"></span><span class="ratio-label">1:1</span></button>
+            </div>
+            <p class="wf-note" style="margin-top:8px;">本地引擎为重绘式编辑：整图按描述重新生成，靠参考图引导保留内容，不支持局部涂抹。</p>
+          </div>
+        </div><!-- /img-box-edit -->
+
         <div class="wf-card-grid" id="wf-cards-image"></div>
 
         <details class="adv-box">
@@ -1704,7 +1750,7 @@
           </div>
         </details>
 
-        <button class="btn btn-primary btn-cta" onclick="submitImage()">🎨 生成超清大图</button>
+        <button class="btn btn-primary btn-cta" id="img-submit-btn" onclick="submitImage()">🎨 生成超清大图</button>
       </div>
 
       <!-- ================= PANEL 3: VIDEO & OMNI MULTI-REF ================= -->
@@ -2730,6 +2776,9 @@ const STATE = {
   swapAiRoleDone: false,
   swapAiTargetDone: false,
   imgAspect: '9:16',
+  imageSubmode: 'gen',          // gen | edit  图片生成页子模式
+  imgEditAspect: 'follow',      // follow | 9:16 | 3:4 | 16:9 | 1:1
+  imgEditPrompt: '',
   videoSubmode: 'standard',
   // 视频三个子模式各自独立的提示词，切换时只显示自己那份，互不串改
   videoSubPrompts: { standard: '', multiref: '', fl2va: '' },
@@ -2737,7 +2786,9 @@ const STATE = {
   multiTrays: {
     'swap-extra': [],
     'img-multi': [],
-    'vid-multi': []
+    'vid-multi': [],
+    'img-edit-main': [],   // 图像编辑原图（固定 1 张，<Picture 1>）
+    'img-edit-ref': []     // 图像编辑参考图（最多 8 张，<Picture 2..9>）
   },
   wasRunning: false,
   sessionTaskStarted: false, // 本次会话是否由用户主动发起任务（防止上次遗留状态自动弹日志）
@@ -2763,7 +2814,7 @@ const STATE = {
    缓存只保存"选择项 + 文本"，不保存生成结果；后端按机器指纹隔离。 */
 const UI_CACHE_FIELDS = [
   'vid-ckpt', 'vid-lora', 'vid-size', 'vid-seconds', 'vid-prompt', 'vid-audio',
-  'img-ckpt', 'img-lora', 'img-prompt', 'img-aspect', 'img-megapixels',
+  'img-ckpt', 'img-lora', 'img-prompt', 'img-aspect', 'img-megapixels', 'img-edit-prompt',
   'swap-ckpt', 'swap-lora', 'swap-role-desc', 'swap-final-prompt',
   'vid-seconds-range', 'vid-res-picker', 'vid-ratio-picker'
 ];
@@ -2795,6 +2846,8 @@ function collectUiState() {
   document.querySelectorAll('input[type="checkbox"][id]').forEach(el => { checks[el.id] = el.checked; });
   return {
     view: STATE.view,
+    imageSubmode: STATE.imageSubmode,
+    imgEditAspect: STATE.imgEditAspect,
     videoSubmode: STATE.videoSubmode,
     videoSubPrompts: STATE.videoSubPrompts,
     swapDuration: STATE.swapDuration,
@@ -2805,7 +2858,9 @@ function collectUiState() {
     multiTrays: {
       'img-multi': STATE.multiTrays['img-multi'],
       'vid-multi': STATE.multiTrays['vid-multi'],
-      'swap-extra': STATE.multiTrays['swap-extra']
+      'swap-extra': STATE.multiTrays['swap-extra'],
+      'img-edit-main': STATE.multiTrays['img-edit-main'],
+      'img-edit-ref': STATE.multiTrays['img-edit-ref']
     },
     uploads: STATE.uploads
   };
@@ -2830,6 +2885,12 @@ async function restoreUiState() {
     if (!st) return;
     // 视图与子模式
     if (st.view) switchView(st.view);
+    if (typeof setImageSubmode === 'function') setImageSubmode(st.imageSubmode || 'gen', true);
+    if (st.imgEditAspect) {
+      STATE.imgEditAspect = st.imgEditAspect;
+      const tile = document.querySelector(`#img-edit-ratio-picker .ratio-tile[data-aspect="${st.imgEditAspect}"]`);
+      if (tile) document.querySelectorAll('#img-edit-ratio-picker .ratio-tile').forEach(b => b.classList.toggle('active', b === tile));
+    }
     // 先恢复三个子模式各自的提示词，再切换子模式（避免切换时把旧值覆盖过去）
     if (st.videoSubPrompts && typeof st.videoSubPrompts === 'object') {
       Object.keys(STATE.videoSubPrompts).forEach(k => {
@@ -2880,6 +2941,7 @@ async function restoreUiState() {
       ['img-multi', 'vid-multi', 'swap-extra'].forEach(k => {
         if (typeof renderMultiTray === 'function') renderMultiTray(k);
       });
+      if (typeof renderEditTray === 'function') { renderEditTray('img-edit-main'); renderEditTray('img-edit-ref'); refreshEditPromptThumbs(); }
       // 素材数据现已就绪：重刷视频提示词镜像层，让 @图片N 标签带上真实缩略图。
       // 之前 setVideoSubmode 渲染时 multiTrays 还是空的，缩略图会缺失，直到用户切一次子模式才恢复。
       const _pe = document.getElementById('vid-prompt');
@@ -3674,14 +3736,17 @@ function promptTokenClass(tok) {
   return 'ptok-img';
 }
 // 按 token 的编号找到 vid-multi 中对应素材，返回缩略图 HTML（编号规则与 renderRefTray 一致）
-function promptTokenThumb(tok) {
+function promptTokenThumb(tok, trayKey) {
   const t = tok.toLowerCase().replace(/[\s_]/g, '');
   let kind = '', n = 0, m = null;
   if ((m = t.match(/^@(?:图|图片|image)(\d+)$/)) || (m = t.match(/^<picture(\d+)>/))) { kind = 'image'; n = parseInt(m[1], 10); }
   else if ((m = t.match(/^@(?:视频|video)(\d+)$/)) || (m = t.match(/^<video(\d+)>/))) { kind = 'video'; n = parseInt(m[1], 10); }
   else if ((m = t.match(/^@(?:音频|audio)(\d+)$/)) || (m = t.match(/^<audio(\d+)>/))) { kind = 'audio'; n = parseInt(m[1], 10); }
   if (!kind || !n) return '';
-  const list = (STATE.multiTrays && STATE.multiTrays['vid-multi']) || [];
+  // img-edit-all：原图(<Picture 1>) + 参考图(<Picture 2..9>)，按图片序号连续编号
+  const list = trayKey === 'img-edit-all'
+    ? [...(STATE.multiTrays['img-edit-main'] || []), ...(STATE.multiTrays['img-edit-ref'] || [])]
+    : ((STATE.multiTrays && STATE.multiTrays[trayKey || 'vid-multi']) || []);
   let p = 0, v = 0, a = 0;
   for (const it of list) {
     if (it.media_type === 'video') {
@@ -3702,13 +3767,13 @@ function promptTokenThumb(tok) {
 }
 /* 富文本编辑区：DOM 中标签是真实原子，光标/框选/删除零偏移。
    .value 对外仍返回纯文本（标签还原原文），所有读取/提交/缓存链路无需改动。 */
-function promptTextToHtml(text) {
+function promptTextToHtml(text, trayKey) {
   let html = '', last = 0, m;
   PROMPT_TOKEN_RE.lastIndex = 0;
   while ((m = PROMPT_TOKEN_RE.exec(text)) !== null) {
     html += esc(text.slice(last, m.index));
     const tok = m[0];
-    html += `<span class="ptok ${promptTokenClass(tok)}" data-tok="${esc(tok)}" contenteditable="false">${promptTokenThumb(tok)}${esc(tok)}</span>`;
+    html += `<span class="ptok ${promptTokenClass(tok)}" data-tok="${esc(tok)}" contenteditable="false">${promptTokenThumb(tok, trayKey)}${esc(tok)}</span>`;
     last = m.index + tok.length;
   }
   html += esc(text.slice(last));
@@ -3834,6 +3899,217 @@ function onPromptPaste(e) {
 // 兼容旧调用：富文本区自身即渲染层，无需镜像层与滚动同步
 function renderPromptMirror() { /* no-op: contenteditable 原生渲染 */ }
 function syncPromptMirrorScroll() { /* no-op */ }
+
+/* ============ 图像编辑（独立实现，复用参考生视频的素材卡片与富文本标签） ============ */
+let EDIT_PROMPT_CARET = 0;
+function editPromptRememberCaret() {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el || !el.isContentEditable) return;
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const r = sel.getRangeAt(0);
+  if (!el.contains(r.startContainer)) return;
+  const pre = document.createRange();
+  pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  EDIT_PROMPT_CARET = promptDomToText(pre.cloneContents()).length;
+}
+function editPromptCaretOffset(root) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return EDIT_PROMPT_CARET;
+  const r = sel.getRangeAt(0);
+  if (!root.contains(r.startContainer)) return EDIT_PROMPT_CARET;
+  const pre = document.createRange();
+  pre.selectNodeContents(root); pre.setEnd(r.startContainer, r.startOffset);
+  const n = promptDomToText(pre.cloneContents()).length;
+  EDIT_PROMPT_CARET = n;
+  return n;
+}
+function initEditPromptEditor() {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el || el.dataset.richInit || !el.isContentEditable) return;
+  el.dataset.richInit = '1';
+  document.addEventListener('selectionchange', editPromptRememberCaret);
+  Object.defineProperty(el, 'value', {
+    configurable: true,
+    get() { return promptDomToText(this); },
+    set(v) { this.innerHTML = promptTextToHtml(String(v == null ? '' : v), 'img-edit-all'); }
+  });
+  Object.defineProperty(el, 'selectionStart', { configurable: true, get() { return editPromptCaretOffset(this); } });
+  Object.defineProperty(el, 'selectionEnd', { configurable: true, get() { return editPromptCaretOffset(this); } });
+  el.setSelectionRange = function (start) { promptSetCaret(this, start); };
+  el.addEventListener('mousedown', (ev) => {
+    const tok = ev.target && ev.target.closest ? ev.target.closest('.ptok') : null;
+    if (!tok || !el.contains(tok)) return;
+    ev.preventDefault();
+    el.focus({ preventScroll: true });
+    const r = document.createRange();
+    r.setStartAfter(tok); r.collapse(true);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(r);
+    EDIT_PROMPT_CARET = editPromptCaretOffset(el);
+  });
+}
+function onEditPromptEdit() {
+  const el = document.getElementById('img-edit-prompt');
+  if (el) STATE.imgEditPrompt = el.value;
+  if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
+function onEditPromptPaste(e) {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el || !el.isContentEditable) return;
+  e.preventDefault();
+  const text = ((e.clipboardData || window.clipboardData).getData('text/plain')) || '';
+  const cur = el.value || '';
+  const s = el.selectionStart ?? cur.length;
+  const en = el.selectionEnd ?? s;
+  el.value = cur.slice(0, s) + text + cur.slice(en);
+  promptSetCaret(el, s + text.length);
+  onEditPromptEdit();
+}
+function setEditPrompt(v) {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el) return;
+  el.value = v;
+  EDIT_PROMPT_CARET = 0;
+  onEditPromptEdit();
+}
+function insertEditTag(tag) {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el) return;
+  const cur = el.value || '';
+  const s = el.selectionStart ?? cur.length;
+  const en = el.selectionEnd ?? s;
+  const before = cur.slice(0, s), after = cur.slice(en);
+  const padL = before && !before.endsWith(' ') ? ' ' : '';
+  const padR = after && !after.startsWith(' ') ? ' ' : '';
+  el.value = before + padL + tag + padR + after;
+  promptSetCaret(el, s + padL.length + tag.length + padR.length);
+  onEditPromptEdit();
+}
+function refreshEditPromptThumbs() {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el) return;
+  const text = el.value;
+  const caret = Math.min(EDIT_PROMPT_CARET, text.length);
+  el.innerHTML = promptTextToHtml(text, 'img-edit-all');
+  promptSetCaret(el, caret);
+}
+function renderEditTray(trayKey) {
+  const trayEl = document.getElementById('tray-' + trayKey);
+  if (!trayEl) return;
+  const list = STATE.multiTrays[trayKey] || [];
+  const isMain = trayKey === 'img-edit-main';
+  const max = isMain ? 1 : 8;
+  const startN = isMain ? 1 : 2;
+  const cards = list.map((it, idx) => {
+    const n = startN + idx;
+    const tag = '&lt;Picture ' + n + '&gt;';
+    return '<div class="ref-item"><img src="' + esc(it.url) + '" onmousedown="event.preventDefault()" onclick="insertEditTag(\'&lt;Picture ' + n + '&gt;\')" title="点击插入 ' + tag + '" />'
+      + '<span class="ref-corner ref-corner-img">' + (isMain ? '原图' : '图片' + n) + '</span>'
+      + '<button type="button" class="ref-del" title="移除" onclick="removeEditItem(\'' + trayKey + '\',' + idx + ')">×</button></div>';
+  }).join('');
+  const addCard = list.length < max
+    ? '<div class="ref-item ref-add" onclick="triggerEditUpload(\'' + trayKey + '\')" title="添加图片"><div class="ref-add-inner">＋<span>' + (isMain ? '上传原图' : '添加素材') + '</span></div></div>'
+    : '';
+  trayEl.innerHTML = cards + addCard;
+}
+function triggerEditUpload(trayKey) {
+  const input = document.getElementById('file-' + trayKey);
+  if (input) input.click();
+}
+async function handleEditFilePicked(ev, trayKey) {
+  const files = ev.target.files ? Array.from(ev.target.files) : [];
+  ev.target.value = '';
+  if (!files.length) return;
+  const max = trayKey === 'img-edit-main' ? 1 : 8;
+  const skipped = [];
+  for (const f of files) {
+    const list = STATE.multiTrays[trayKey];
+    if (list.length >= max) { skipped.push(f.name + '：已达上限（' + max + ' 张）'); continue; }
+    const fd = new FormData();
+    fd.append('file', f);
+    try {
+      const res = await api('/api/upload', { method: 'POST', body: fd });
+      list.push({ path: res.path, url: res.url, name: res.orig_name || res.filename, media_type: res.media_type || 'image' });
+    } catch (e) { alert('上传失败 (' + f.name + '): ' + e.message); }
+  }
+  renderEditTray(trayKey);
+  refreshEditPromptThumbs();
+  if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+  if (skipped.length) alert('以下素材未添加：\n· ' + skipped.join('\n· '));
+}
+function removeEditItem(trayKey, idx) {
+  STATE.multiTrays[trayKey].splice(idx, 1);
+  renderEditTray(trayKey);
+  refreshEditPromptThumbs();
+  if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
+function setImageSubmode(mode, restoring) {
+  STATE.imageSubmode = mode;
+  const gen = mode === 'gen';
+  document.getElementById('imgsub-gen').classList.toggle('active', gen);
+  document.getElementById('imgsub-edit').classList.toggle('active', !gen);
+  document.getElementById('img-box-gen').classList.toggle('hidden', !gen);
+  document.getElementById('img-box-edit').classList.toggle('hidden', gen);
+  const btn = document.getElementById('img-submit-btn');
+  if (btn) btn.textContent = gen ? '🎨 生成超清大图' : '✏️ 生成编辑图';
+  if (!gen) {
+    renderEditTray('img-edit-main');
+    renderEditTray('img-edit-ref');
+    refreshEditPromptThumbs();
+  }
+  if (!restoring && typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
+function pickEditAspect(aspect, btn) {
+  STATE.imgEditAspect = aspect;
+  btn.parentElement.querySelectorAll('.ratio-tile').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
+function detectEditAspect(url) {
+  return new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => {
+      const r = im.naturalWidth / im.naturalHeight;
+      const opts = [['9:16', 9 / 16], ['3:4', 3 / 4], ['1:1', 1], ['16:9', 16 / 9]];
+      let best = opts[0];
+      for (const o of opts) if (Math.abs(Math.log(r / o[1])) < Math.abs(Math.log(r / best[1]))) best = o;
+      resolve(best[0]);
+    };
+    im.onerror = () => resolve('');
+    im.src = url;
+  });
+}
+async function submitImageEdit() {
+  const ckpt = document.getElementById('img-ckpt').value;
+  if (!ckpt) return openModal('modelsModal');
+  const mainList = STATE.multiTrays['img-edit-main'] || [];
+  if (!mainList.length) return alert('请先上传要编辑的原图');
+  const promptEl = document.getElementById('img-edit-prompt');
+  const prompt = (promptEl ? promptEl.value : '').trim();
+  if (!prompt) return alert('请描述你想怎么改');
+  const refs = [mainList[0].path, ...(STATE.multiTrays['img-edit-ref'] || []).map(x => x.path)];
+  let aspect = STATE.imgEditAspect;
+  if (aspect === 'follow') aspect = (await detectEditAspect(mainList[0].url)) || '9:16';
+  try {
+    await api('/api/generate/image', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('image') || {}).workflow || '',
+        checkpoint: ckpt,
+        lora: document.getElementById('img-lora').value || 'none',
+        prompt,
+        aspect,
+        megapixels: document.getElementById('img-mp').value,
+        ref_images: refs,
+        steps: parseInt(document.getElementById('img-steps').value || '0', 10),
+        seed: parseInt(document.getElementById('img-seed').value || '-1', 10),
+        extra_args: document.getElementById('img-extra-args').value || ''
+      })
+    });
+    pollTaskNow();
+  } catch (e) { alert(e.message); }
+}
 
 function toggleCustomAudioBox() {
   const isCustom = document.getElementById('vid-audio').value === 'custom_file';
@@ -5162,6 +5438,7 @@ async function submitSwap() {
 }
 
 async function submitImage() {
+  if (STATE.imageSubmode === 'edit') return submitImageEdit();
   const ckpt = document.getElementById('img-ckpt').value;
   if (!ckpt) return openModal('modelsModal');
   const prompt = document.getElementById('img-prompt').value.trim();
@@ -6776,6 +7053,8 @@ window.addEventListener('DOMContentLoaded', () => {
   initElectronShell();
   if (typeof initSettingsAutoSave === 'function') initSettingsAutoSave();
   if (typeof initRichPromptEditor === 'function') initRichPromptEditor();
+  if (typeof initEditPromptEditor === 'function') initEditPromptEditor();
+  if (typeof renderEditTray === 'function') { renderEditTray('img-edit-main'); renderEditTray('img-edit-ref'); refreshEditPromptThumbs(); }
   syncSwapPromptPreview();
   connectLogs();
   // 先拉取本机缓存，再刷新状态（populateSelects 会重建下拉，缓存恢复需在其后）
