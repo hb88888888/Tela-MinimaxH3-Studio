@@ -2111,7 +2111,7 @@ def select_quant_and_lora_flags(
         flags += ["--quant", f"dit={q_dit}"]
     else:
         if is_int4:
-            flags += ["--quant", "dit=int4" if vram_policy == "speed" else "dit=w4a8"]
+            flags += ["--quant", "dit=" + _quant_dit_int4_flag(vram_policy)]
         else:
             flags += ["--quant", "dit=int8"]
 
@@ -2791,6 +2791,18 @@ def _spark_supported() -> bool:
     if not v:
         return True
     return _ver_tuple(v) < (0, 5, 0)
+
+
+def _quant_dit_int4_flag(vram_policy: str = "auto") -> str:
+    """int4 模型的 DiT 量化参数：tela v0.5.0+ 把 dit=int4 改名为 dit=w4a4。
+
+    旧版（0.4.x）仍用 dit=int4；新枚举为 bf16/int8/w4a4/w4a8/nvfp4/nvfp4a8。
+    版本探测为空时按旧版处理，避免误伤默认安装。
+    """
+    v = _detect_tela_version()
+    if v and _ver_tuple(v) >= (0, 5, 0):
+        return "w4a4" if vram_policy == "speed" else "w4a8"
+    return "int4" if vram_policy == "speed" else "w4a8"
 
 
 def _check_one_release(api_url: str, repo: str, local_ver: str,

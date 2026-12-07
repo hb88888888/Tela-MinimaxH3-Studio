@@ -21,6 +21,10 @@
 
 - 自述文件「Best Engine」徽章由 tela v0.4.37 更新为 v0.5.1，与 v1.2.0 Release 中「兼容 tela 最新版本 v0.5.1」的说明保持一致（README.md / README.en.md，GitHub 与 HuggingFace 两端同步）
 
+### Fixed
+
+- 兼容 tela v0.5.0+ 的 int4 量化参数：上游把 `--quant dit=int4` 改名为 `dit=w4a4`（新枚举 bf16/int8/w4a4/w4a8/nvfp4/nvfp4a8），新增 `_quant_dit_int4_flag()` 按引擎版本选择参数，旧版 0.4.x 行为不变、版本探测为空时按旧版处理；实测 v0.5.1 下 int4 路径可正常出图
+
 ---
 
 ## [1.2.0] - 2026-12-07
