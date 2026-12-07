@@ -433,6 +433,19 @@
     letter-spacing: normal; font-weight: inherit;
     white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
   }
+  /* 图像编辑模式的提示词偏短：默认高度缩短，仍可向下拖拽拉高 */
+  #img-edit-prompt { min-height: 120px; max-height: 72vh; }
+  /* 图像编辑提示词底部拖拽手柄：按住上下拖动即可改高度 */
+  .prompt-resize-grip {
+    position: relative; z-index: 3; height: 16px; margin-top: -2px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: ns-resize; user-select: none; touch-action: none;
+  }
+  .prompt-resize-grip span {
+    display: block; width: 38px; height: 4px; border-radius: 3px;
+    background: var(--border); transition: background .12s;
+  }
+  .prompt-resize-grip:hover span { background: var(--primary); }
   .prompt-editor .prompt-input.prompt-edit:empty::before {
     content: attr(data-placeholder); color: #94a3b8; pointer-events: none;
   }
@@ -501,6 +514,8 @@
   }
   .ratio-frame { border: 1.5px dashed var(--muted); border-radius: 2px; flex: none; margin-top: 2px; }
   .ratio-tile.active .ratio-frame { border-color: var(--primary); }
+  /* 跟随原图：无虚线框，文字整体居中 */
+  .ratio-tile.ratio-follow { justify-content: center; }
   /* 比例文字统一贴下边框，与虚线框之间保留间距，避免贴住 */
   .ratio-label { font-size: 11px; font-weight: 700; color: var(--muted); margin-top: auto; padding-top: 4px; }
   .ratio-tile.active .ratio-label { color: var(--primary); }
@@ -574,6 +589,14 @@
   }
   .ref-tray {
     display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;
+  }
+  /* 图像编辑步骤1：原图 / 参考图并列一排，中间竖虚线分隔 */
+  .edit-trays-row { display: flex; align-items: stretch; gap: 14px; }
+  .edit-tray-col { min-width: 0; }
+  .edit-trays-divider {
+    flex: 0 0 1px; align-self: stretch;
+    border-left: 1px dashed var(--border);
+    margin: 4px 0;
   }
   .ref-item {
     position: relative;
@@ -1676,19 +1699,27 @@
         <div id="img-box-edit" class="hidden">
           <div class="step-block">
             <div class="step-title"><span><span class="step-num">1</span>上传图像</span><span style="font-size:11.5px;color:var(--muted);">原图 + 参考图，最多 9 张</span></div>
-            <div class="tip-inline">🧩 <b>第一行</b>是要编辑的原图，固定为 <code>&lt;Picture 1&gt;</code>；<b>第二行</b>可追加人物 / 服装 / 场景参考图。点击缩略图即可把标签插入下方提示词。</div>
-            <div class="label-sm" style="margin-top:4px;">原图（要编辑的图片）<span style="color:var(--primary);">· 必填 1 张 · &lt;Picture 1&gt;</span></div>
-            <input type="file" id="file-img-edit-main" accept="image/*" class="hidden" onchange="handleEditFilePicked(event,'img-edit-main')" />
-            <div class="ref-tray" id="tray-img-edit-main"></div>
-            <div class="label-sm" style="margin-top:12px;">可选：参考图（人物 / 服装 / 场景）<span style="color:var(--muted);">· 最多 8 张 · &lt;Picture 2&gt;…</span></div>
-            <input type="file" id="file-img-edit-ref" accept="image/*" multiple class="hidden" onchange="handleEditFilePicked(event,'img-edit-ref')" />
-            <div class="ref-tray" id="tray-img-edit-ref"></div>
+            <div class="tip-inline">🧩 <b>竖线左侧</b>是要编辑的原图，固定为「图片1」；<b>右侧</b>可追加人物 / 服装 / 场景参考图。点击缩略图即可把标签插入下方提示词。</div>
+            <div class="edit-trays-row">
+              <div class="edit-tray-col">
+                <div class="label-sm" style="margin-top:4px;">原图（要编辑的图片）<span style="color:var(--primary);">· 必填 1 张 · 图片1</span></div>
+                <input type="file" id="file-img-edit-main" accept="image/*" class="hidden" onchange="handleEditFilePicked(event,'img-edit-main')" />
+                <div class="ref-tray" id="tray-img-edit-main"></div>
+              </div>
+              <div class="edit-trays-divider"></div>
+              <div class="edit-tray-col">
+                <div class="label-sm" style="margin-top:4px;">可选：参考图（人物 / 服装 / 场景）<span style="color:var(--muted);">· 最多 8 张 · 图片2…</span></div>
+                <input type="file" id="file-img-edit-ref" accept="image/*" multiple class="hidden" onchange="handleEditFilePicked(event,'img-edit-ref')" />
+                <div class="ref-tray" id="tray-img-edit-ref"></div>
+              </div>
+            </div>
           </div>
 
           <div class="step-block">
             <div class="step-title"><span><span class="step-num">2</span>描述你想怎么改</span></div>
             <div class="prompt-editor">
-              <div id="img-edit-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="用自然语言说清改什么、保留什么；点击上方图片可插入 &lt;Picture N&gt; 标签" oninput="onEditPromptEdit()" onpaste="onEditPromptPaste(event)"></div>
+              <div id="img-edit-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="用自然语言说清改什么、保留什么；点击上方图片可插入「图片N」标签" oninput="onEditPromptEdit()" onpaste="onEditPromptPaste(event)"></div>
+              <div class="prompt-resize-grip" title="按住拖动调整高度" onmousedown="startEditPromptResize(event)"><span></span></div>
             </div>
             <div class="chips">
               <span class="chip" onclick="setEditPrompt('保留人物长相与姿势，仅更换背景与光线。')">👤 保留人物</span>
@@ -1701,7 +1732,7 @@
           <div class="step-block">
             <div class="step-title"><span><span class="step-num">3</span>选择画面比例</span><span style="font-size:11px;color:var(--muted);">默认跟随原图</span></div>
             <div class="ratio-picker" id="img-edit-ratio-picker">
-              <button type="button" class="ratio-tile active" data-aspect="follow" onclick="pickEditAspect('follow', this)"><span class="ratio-label" style="font-size:13px;">↔ 跟随原图</span></button>
+              <button type="button" class="ratio-tile ratio-follow active" data-aspect="follow" onclick="pickEditAspect('follow', this)"><span class="ratio-label" style="font-size:13px; margin-top:0; padding-top:0;">跟随原图</span></button>
               <button type="button" class="ratio-tile" data-aspect="9:16" onclick="pickEditAspect('9:16', this)"><span class="ratio-frame" style="width:27px;height:48px;"></span><span class="ratio-label">9:16</span></button>
               <button type="button" class="ratio-tile" data-aspect="3:4" onclick="pickEditAspect('3:4', this)"><span class="ratio-frame" style="width:31px;height:42px;"></span><span class="ratio-label">3:4</span></button>
               <button type="button" class="ratio-tile" data-aspect="16:9" onclick="pickEditAspect('16:9', this)"><span class="ratio-frame" style="width:52px;height:29px;"></span><span class="ratio-label">16:9</span></button>
@@ -3767,13 +3798,26 @@ function promptTokenThumb(tok, trayKey) {
 }
 /* 富文本编辑区：DOM 中标签是真实原子，光标/框选/删除零偏移。
    .value 对外仍返回纯文本（标签还原原文），所有读取/提交/缓存链路无需改动。 */
+/* 标签「显示文案」中文化：仅改渲染，data-tok 仍为 <Picture N> 原文，提交链路零改动 */
+function promptTokenLabel(tok) {
+  const t = tok.trim();
+  let m;
+  if ((m = t.match(/^<\s*Picture\s+(\d+)\s*>$/i))) return '图片' + m[1];
+  if ((m = t.match(/^@(?:图|图片|image)\s*[\d_]+$/i))) return '图片' + (t.replace(/[^\d_]/g, '').replace(/_/g, '') || '');
+  if ((m = t.match(/^<\s*Video\s+(\d+)\s*>$/i))) return '视频' + m[1];
+  if ((m = t.match(/^@(?:视频|video)\s*[\d_]+$/i))) return '视频' + (t.replace(/[^\d_]/g, '').replace(/_/g, '') || '');
+  if ((m = t.match(/^<\s*Audio\s+(\d+)\s*>$/i))) return '音频' + m[1];
+  if ((m = t.match(/^@(?:音频|audio)\s*[\d_]+$/i))) return '音频' + (t.replace(/[^\d_]/g, '').replace(/_/g, '') || '');
+  if ((m = t.match(/^<\s*Subject\s+(\d+)\s*>$/i))) return '主体' + m[1];
+  return t;
+}
 function promptTextToHtml(text, trayKey) {
   let html = '', last = 0, m;
   PROMPT_TOKEN_RE.lastIndex = 0;
   while ((m = PROMPT_TOKEN_RE.exec(text)) !== null) {
     html += esc(text.slice(last, m.index));
     const tok = m[0];
-    html += `<span class="ptok ${promptTokenClass(tok)}" data-tok="${esc(tok)}" contenteditable="false">${promptTokenThumb(tok, trayKey)}${esc(tok)}</span>`;
+    html += `<span class="ptok ${promptTokenClass(tok)}" data-tok="${esc(tok)}" contenteditable="false">${promptTokenThumb(tok, trayKey)}${esc(promptTokenLabel(tok))}</span>`;
     last = m.index + tok.length;
   }
   html += esc(text.slice(last));
@@ -3994,6 +4038,27 @@ function refreshEditPromptThumbs() {
   el.innerHTML = promptTextToHtml(text, 'img-edit-all');
   promptSetCaret(el, caret);
 }
+/* 编辑提示词：底部手柄拖拽调整高度（记忆到 UI 状态缓存） */
+function startEditPromptResize(ev) {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el) return;
+  ev.preventDefault();
+  const startY = ev.clientY;
+  const startH = el.getBoundingClientRect().height;
+  const minH = 120, maxH = Math.max(240, window.innerHeight * 0.72);
+  el.style.resize = 'none'; // 拖拽期间禁用原生手柄，避免双重控制
+  function onMove(e) {
+    const h = Math.min(maxH, Math.max(minH, startH + (e.clientY - startY)));
+    el.style.height = h + 'px';
+  }
+  function onUp() {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+    if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+  }
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+}
 function renderEditTray(trayKey) {
   const trayEl = document.getElementById('tray-' + trayKey);
   if (!trayEl) return;
@@ -4003,8 +4068,8 @@ function renderEditTray(trayKey) {
   const startN = isMain ? 1 : 2;
   const cards = list.map((it, idx) => {
     const n = startN + idx;
-    const tag = '&lt;Picture ' + n + '&gt;';
-    return '<div class="ref-item"><img src="' + esc(it.url) + '" onmousedown="event.preventDefault()" onclick="insertEditTag(\'&lt;Picture ' + n + '&gt;\')" title="点击插入 ' + tag + '" />'
+    const tag = '图片' + n;
+    return '<div class="ref-item"><img src="' + esc(it.url) + '" onmousedown="event.preventDefault()" onclick="insertEditTag(\'&lt;Picture ' + n + '&gt;\')" title="点击插入「' + tag + '」" />'
       + '<span class="ref-corner ref-corner-img">' + (isMain ? '原图' : '图片' + n) + '</span>'
       + '<button type="button" class="ref-del" title="移除" onclick="removeEditItem(\'' + trayKey + '\',' + idx + ')">×</button></div>';
   }).join('');
