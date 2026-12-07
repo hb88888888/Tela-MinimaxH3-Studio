@@ -4058,6 +4058,7 @@ function closeEditMention() {
 function renderEditMention() {
   const p = document.getElementById('edit-mention-popup');
   if (!p) return;
+  p.classList.remove('hidden');
   const q = EDIT_MENTION.query.trim().toLowerCase();
   const all = editMentionSource();
   const list = q ? all.filter(it => ('图片' + it.n).indexOf(q) >= 0 || (it.name || '').toLowerCase().indexOf(q) >= 0) : all;
