@@ -17,6 +17,10 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+---
+
+## [1.1.2] - 2026-12-07
+
 ### Fixed
 
 - 「当前版本」与「检查更新」解耦：检查更新不再覆盖当前版本号显示，当前版本始终由 `/api/local-versions` 本地接口提供，点检查更新只负责显示「发现新版本」提示与更新按钮
@@ -115,6 +119,7 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.0...v1.1.0
