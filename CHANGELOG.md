@@ -17,6 +17,10 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+---
+
+## [1.2.3] - 2026-12-08
+
 ### Added
 
 - 工作流预设编辑器的「采样器」下拉框补全为 tela v0.5.6 CLI 支持的全部 9 种（lcm / euler / piflow / res_multistep / er_sde / euler_ancestral / dpmpp_2m / dpmpp_2m_sde / dpmpp_3m_sde），其中 `res_multistep` 标注了可用于 ComfyUI 生态的蒸馏 LoRA；后端传参链路无白名单，选择后原样传给 `--sampler`，采样器本身已编译进引擎二进制、无需额外下载
@@ -164,7 +168,8 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.2...v1.2.0
