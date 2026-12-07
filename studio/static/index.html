@@ -448,7 +448,8 @@
   .prompt-resize-grip:hover span { background: var(--primary); }
   /* @ 提及素材弹层 */
   .mention-popup {
-    position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% - 2px);
+    position: absolute; z-index: 40; left: 0; top: 0;
+    min-width: 150px; max-width: 280px;
     background: var(--card); border: 1px solid var(--border); border-radius: 10px;
     box-shadow: 0 12px 32px rgba(15,23,42,.18);
     max-height: 240px; overflow-y: auto; padding: 6px;
@@ -4055,6 +4056,53 @@ function closeEditMention() {
   const p = document.getElementById('edit-mention-popup');
   if (p) { p.classList.add('hidden'); p.innerHTML = ''; }
 }
+// 计算 @ 字符在提示词框内的屏幕坐标，用于把弹层定位到 @ 后面
+function editMentionAtRect(root, pos) {
+  let count = 0, range = null;
+  function walk(n) {
+    if (range) return;
+    if (n.nodeType === 3) {
+      const len = n.nodeValue.length;
+      if (pos <= count + len) {
+        range = document.createRange();
+        range.setStart(n, Math.max(0, pos - count)); range.collapse(true); return;
+      }
+      count += len; return;
+    }
+    if (n.nodeType !== 1) return;
+    if (n.classList && n.classList.contains('ptok')) {
+      const len = (n.getAttribute('data-tok') || n.textContent || '').length;
+      if (pos <= count + len) { range = document.createRange(); range.setStartAfter(n); range.collapse(true); return; }
+      count += len; return;
+    }
+    if (n.tagName === 'BR') {
+      if (pos <= count + 1) { range = document.createRange(); range.setStartAfter(n); range.collapse(true); return; }
+      count += 1; return;
+    }
+    for (const c of n.childNodes) walk(c);
+  }
+  walk(root);
+  if (!range) { range = document.createRange(); range.selectNodeContents(root); range.collapse(false); }
+  return range.getBoundingClientRect();
+}
+function positionEditMention(p) {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el || EDIT_MENTION.start < 0) return;
+  const editor = el.closest('.prompt-editor') || el.parentElement;
+  if (!editor) return;
+  const er = editor.getBoundingClientRect();
+  const ar = editMentionAtRect(el, EDIT_MENTION.start);
+  const pw = p.offsetWidth || 180, ph = p.offsetHeight || 120;
+  let left = (ar.left || 0) - er.left;
+  let top = (ar.bottom || er.height) - er.top + 6;
+  // 不超出编辑器左右边界
+  if (left + pw > er.width) left = Math.max(0, er.width - pw);
+  if (left < 0) left = 0;
+  // 下方空间不足则翻到 @ 上方
+  if (top + ph > er.height && ar.top - er.top > ph) top = (ar.top - er.top) - ph - 6;
+  p.style.left = Math.round(left) + 'px';
+  p.style.top = Math.round(top) + 'px';
+}
 function renderEditMention() {
   const p = document.getElementById('edit-mention-popup');
   if (!p) return;
@@ -4063,16 +4111,15 @@ function renderEditMention() {
   const all = editMentionSource();
   const list = q ? all.filter(it => ('图片' + it.n).indexOf(q) >= 0 || (it.name || '').toLowerCase().indexOf(q) >= 0) : all;
   EDIT_MENTION.items = list;
-  if (!list.length) { p.innerHTML = '<div class="mention-empty">没有匹配的素材</div>'; return; }
+  if (!list.length) { p.innerHTML = '<div class="mention-empty">没有匹配的素材</div>'; positionEditMention(p); return; }
   if (EDIT_MENTION.idx >= list.length) EDIT_MENTION.idx = 0;
-  p.innerHTML = '<div class="mention-head">选择要引用的素材 · ↑↓ 移动 · Enter 确认 · Esc 关闭</div>'
-    + list.map((it, i) =>
+  p.innerHTML = list.map((it, i) =>
         '<div class="mention-item' + (i === EDIT_MENTION.idx ? ' active' : '') + '" data-i="' + i + '" '
         + 'onmousedown="event.preventDefault()" onclick="applyEditMention(' + i + ')">'
         + '<img src="' + esc(it.url) + '" alt="" />'
-        + '<span class="m-name">' + esc(it.name || '未命名素材') + '</span>'
         + '<span class="m-tag">图片' + it.n + '</span></div>'
       ).join('');
+  positionEditMention(p);
 }
 function updateEditMention() {
   const el = document.getElementById('img-edit-prompt');
