@@ -2139,7 +2139,7 @@ def select_quant_and_lora_flags(
     if (engine.get("cuda_graph") or "").strip() not in ("", "auto"):
         flags += ["--cuda-graph", str(engine["cuda_graph"]).strip()]
 
-    if is_video:
+    if is_video and _spark_supported():
         if vram_policy == "speed":
             flags += ["--spark", "on"]
         elif vram_policy == "quality":
@@ -2780,6 +2780,17 @@ def _detect_tela_version() -> str:
     except Exception:
         pass
     return ""
+
+
+def _spark_supported() -> bool:
+    """tela v0.5.0 起移除了 --spark 参数（ABI v4 大重构），旧版保留原行为。
+
+    版本探测为空时按旧版处理，避免误伤默认安装（当前自带 0.4.37）。
+    """
+    v = _detect_tela_version()
+    if not v:
+        return True
+    return _ver_tuple(v) < (0, 5, 0)
 
 
 def _check_one_release(api_url: str, repo: str, local_ver: str,
@@ -4748,7 +4759,7 @@ def _worker_gen_video(req: VideoGenReq, cfg: dict[str, Any], vram_tier: str) -> 
     # 也可在单次请求用 extra_args 显式加 --window-frames 141 --window-overlap 39 --window-rope local。
     if req.seconds > 10 and str(cfg.get("long_video_window", "off")).lower() in ("on", "true", "1"):
         cmd += ["--window-frames", "141", "--window-overlap", "39", "--window-rope", "local"]
-        if policy != "quality":
+        if policy != "quality" and _spark_supported():
             cmd += ["--spark", "on"]
 
     cmd += parse_extra_cli_args(req.extra_args)
@@ -5027,7 +5038,7 @@ def _worker_gen_swap(req: SwapGenReq, cfg: dict[str, Any], vram_tier: str) -> di
 
     if req.duration_mode == "full" or in_meta["duration"] > 8.0:
         cmd += ["--window-frames", "141", "--window-overlap", "39", "--window-rope", "local"]
-        if policy != "quality":
+        if policy != "quality" and _spark_supported():
             cmd += ["--spark", "on"]
 
     cmd += parse_extra_cli_args(req.extra_args)
