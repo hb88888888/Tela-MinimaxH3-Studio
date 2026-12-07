@@ -446,6 +446,34 @@
     background: var(--border); transition: background .12s;
   }
   .prompt-resize-grip:hover span { background: var(--primary); }
+  /* @ 提及素材弹层 */
+  .mention-popup {
+    position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% - 2px);
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15,23,42,.18);
+    max-height: 240px; overflow-y: auto; padding: 6px;
+  }
+  .mention-popup.hidden { display: none; }
+  .mention-head { font-size: 11px; color: var(--muted); padding: 4px 8px 6px; font-weight: 700; }
+  .mention-item {
+    display: flex; align-items: center; gap: 10px; padding: 6px 8px;
+    border-radius: 7px; cursor: pointer; transition: background .1s;
+  }
+  .mention-item:hover, .mention-item.active { background: var(--primary-soft); }
+  .mention-item img {
+    width: 36px; height: 36px; object-fit: cover; border-radius: 5px;
+    flex: none; background: #0f172a;
+  }
+  .mention-item .m-name {
+    flex: 1; min-width: 0; font-size: 12.5px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .mention-item .m-tag {
+    flex: none; font-size: 10.5px; font-weight: 800; color: var(--primary);
+    background: var(--primary-soft); border: 1px solid var(--border);
+    padding: 2px 7px; border-radius: 6px;
+  }
+  .mention-empty { padding: 12px; text-align: center; font-size: 12px; color: var(--muted); }
   .prompt-editor .prompt-input.prompt-edit:empty::before {
     content: attr(data-placeholder); color: #94a3b8; pointer-events: none;
   }
@@ -593,10 +621,11 @@
   /* 图像编辑步骤1：原图 / 参考图并列一排，中间竖虚线分隔 */
   .edit-trays-row { display: flex; align-items: stretch; gap: 14px; }
   .edit-tray-col { min-width: 0; }
+  .edit-tray-hint { font-size: 11.5px; font-weight: 700; margin-top: 3px; margin-bottom: 2px; }
   .edit-trays-divider {
     flex: 0 0 1px; align-self: stretch;
     border-left: 1px dashed var(--border);
-    margin: 4px 0;
+    margin: 0;
   }
   .ref-item {
     position: relative;
@@ -1702,13 +1731,15 @@
             <div class="tip-inline">🧩 <b>竖线左侧</b>是要编辑的原图，固定为「图片1」；<b>右侧</b>可追加人物 / 服装 / 场景参考图。点击缩略图即可把标签插入下方提示词。</div>
             <div class="edit-trays-row">
               <div class="edit-tray-col">
-                <div class="label-sm" style="margin-top:4px;">原图（要编辑的图片）<span style="color:var(--primary);">· 必填 1 张 · 图片1</span></div>
+                <div class="label-sm">原图（要编辑的图片）</div>
+                <div class="edit-tray-hint" style="color:var(--danger,#ef4444);">必填 1 张图片</div>
                 <input type="file" id="file-img-edit-main" accept="image/*" class="hidden" onchange="handleEditFilePicked(event,'img-edit-main')" />
                 <div class="ref-tray" id="tray-img-edit-main"></div>
               </div>
               <div class="edit-trays-divider"></div>
               <div class="edit-tray-col">
-                <div class="label-sm" style="margin-top:4px;">可选：参考图（人物 / 服装 / 场景）<span style="color:var(--muted);">· 最多 8 张 · 图片2…</span></div>
+                <div class="label-sm">可选：参考图（人物 / 服装 / 场景）</div>
+                <div class="edit-tray-hint" style="color:#d97706;">最多 8 张 · 图片2 至图片9</div>
                 <input type="file" id="file-img-edit-ref" accept="image/*" multiple class="hidden" onchange="handleEditFilePicked(event,'img-edit-ref')" />
                 <div class="ref-tray" id="tray-img-edit-ref"></div>
               </div>
@@ -1718,8 +1749,9 @@
           <div class="step-block">
             <div class="step-title"><span><span class="step-num">2</span>描述你想怎么改</span></div>
             <div class="prompt-editor">
-              <div id="img-edit-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="用自然语言说清改什么、保留什么；点击上方图片可插入「图片N」标签" oninput="onEditPromptEdit()" onpaste="onEditPromptPaste(event)"></div>
+              <div id="img-edit-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="用自然语言说清改什么、保留什么；输入 @ 可唤起素材列表，或点击上方图片插入标签" oninput="onEditPromptEdit()" onpaste="onEditPromptPaste(event)" onkeydown="onEditPromptKeydown(event)"></div>
               <div class="prompt-resize-grip" title="按住拖动调整高度" onmousedown="startEditPromptResize(event)"><span></span></div>
+              <div id="edit-mention-popup" class="mention-popup hidden"></div>
             </div>
             <div class="chips">
               <span class="chip" onclick="setEditPrompt('保留人物长相与姿势，仅更换背景与光线。')">👤 保留人物</span>
@@ -3981,6 +4013,14 @@ function initEditPromptEditor() {
   Object.defineProperty(el, 'selectionStart', { configurable: true, get() { return editPromptCaretOffset(this); } });
   Object.defineProperty(el, 'selectionEnd', { configurable: true, get() { return editPromptCaretOffset(this); } });
   el.setSelectionRange = function (start) { promptSetCaret(this, start); };
+  // 点击 @ 弹层以外区域时关闭
+  document.addEventListener('mousedown', (ev) => {
+    if (!EDIT_MENTION.open) return;
+    const popup = document.getElementById('edit-mention-popup');
+    if (popup && popup.contains(ev.target)) return;
+    if (el.contains(ev.target)) return;
+    closeEditMention();
+  });
   el.addEventListener('mousedown', (ev) => {
     const tok = ev.target && ev.target.closest ? ev.target.closest('.ptok') : null;
     if (!tok || !el.contains(tok)) return;
@@ -3996,7 +4036,88 @@ function initEditPromptEditor() {
 function onEditPromptEdit() {
   const el = document.getElementById('img-edit-prompt');
   if (el) STATE.imgEditPrompt = el.value;
+  if (typeof updateEditMention === 'function') updateEditMention();
   if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
+
+/* ---------- @ 提及素材列表 ---------- */
+let EDIT_MENTION = { open: false, start: -1, query: '', items: [], idx: 0 };
+function editMentionSource() {
+  const main = STATE.multiTrays['img-edit-main'] || [];
+  const refs = STATE.multiTrays['img-edit-ref'] || [];
+  const out = [];
+  if (main[0]) out.push({ n: 1, name: main[0].name || '原图', url: main[0].url });
+  refs.forEach((it, i) => out.push({ n: i + 2, name: it.name || ('参考图 ' + (i + 2)), url: it.url }));
+  return out;
+}
+function closeEditMention() {
+  EDIT_MENTION.open = false; EDIT_MENTION.start = -1; EDIT_MENTION.idx = 0;
+  const p = document.getElementById('edit-mention-popup');
+  if (p) { p.classList.add('hidden'); p.innerHTML = ''; }
+}
+function renderEditMention() {
+  const p = document.getElementById('edit-mention-popup');
+  if (!p) return;
+  const q = EDIT_MENTION.query.trim().toLowerCase();
+  const all = editMentionSource();
+  const list = q ? all.filter(it => ('图片' + it.n).indexOf(q) >= 0 || (it.name || '').toLowerCase().indexOf(q) >= 0) : all;
+  EDIT_MENTION.items = list;
+  if (!list.length) { p.innerHTML = '<div class="mention-empty">没有匹配的素材</div>'; return; }
+  if (EDIT_MENTION.idx >= list.length) EDIT_MENTION.idx = 0;
+  p.innerHTML = '<div class="mention-head">选择要引用的素材 · ↑↓ 移动 · Enter 确认 · Esc 关闭</div>'
+    + list.map((it, i) =>
+        '<div class="mention-item' + (i === EDIT_MENTION.idx ? ' active' : '') + '" data-i="' + i + '" '
+        + 'onmousedown="event.preventDefault()" onclick="applyEditMention(' + i + ')">'
+        + '<img src="' + esc(it.url) + '" alt="" />'
+        + '<span class="m-name">' + esc(it.name || '未命名素材') + '</span>'
+        + '<span class="m-tag">图片' + it.n + '</span></div>'
+      ).join('');
+}
+function updateEditMention() {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el) return;
+  const text = el.value;
+  const caret = el.selectionStart == null ? text.length : el.selectionStart;
+  const before = text.slice(0, caret);
+  const at = before.lastIndexOf('@');
+  if (at < 0) { if (EDIT_MENTION.open) closeEditMention(); return; }
+  const frag = before.slice(at + 1);
+  // @ 之后若出现空白或其他 @，视为普通文本，关闭弹层
+  if (/[\s@]/.test(frag)) { if (EDIT_MENTION.open) closeEditMention(); return; }
+  EDIT_MENTION.open = true;
+  EDIT_MENTION.start = at;
+  EDIT_MENTION.query = frag;
+  renderEditMention();
+}
+function applyEditMention(i) {
+  const el = document.getElementById('img-edit-prompt');
+  const it = EDIT_MENTION.items[i];
+  if (!el || !it || EDIT_MENTION.start < 0) return;
+  const text = el.value;
+  const caret = el.selectionStart == null ? text.length : el.selectionStart;
+  const start = EDIT_MENTION.start;
+  if (caret < start) { closeEditMention(); return; }
+  const tag = '<Picture ' + it.n + '>';
+  const before = text.slice(0, start), after = text.slice(caret);
+  const padL = before && !before.endsWith(' ') ? ' ' : '';
+  const padR = after && !after.startsWith(' ') ? ' ' : '';
+  el.value = before + padL + tag + padR + after;
+  promptSetCaret(el, start + padL.length + tag.length + padR.length);
+  closeEditMention();
+  onEditPromptEdit();
+}
+function onEditPromptKeydown(e) {
+  if (!EDIT_MENTION.open) return;
+  const n = EDIT_MENTION.items.length;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault(); if (n) { EDIT_MENTION.idx = (EDIT_MENTION.idx + 1) % n; renderEditMention(); }
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault(); if (n) { EDIT_MENTION.idx = (EDIT_MENTION.idx - 1 + n) % n; renderEditMention(); }
+  } else if (e.key === 'Enter' || e.key === 'Tab') {
+    if (n) { e.preventDefault(); applyEditMention(EDIT_MENTION.idx); }
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); closeEditMention();
+  }
 }
 function onEditPromptPaste(e) {
   const el = document.getElementById('img-edit-prompt');
@@ -4116,6 +4237,7 @@ function setImageSubmode(mode, restoring) {
   document.getElementById('imgsub-edit').classList.toggle('active', !gen);
   document.getElementById('img-box-gen').classList.toggle('hidden', !gen);
   document.getElementById('img-box-edit').classList.toggle('hidden', gen);
+  if (typeof closeEditMention === 'function') closeEditMention();
   const btn = document.getElementById('img-submit-btn');
   if (btn) btn.textContent = gen ? '🎨 生成超清大图' : '✏️ 生成编辑图';
   if (!gen) {
