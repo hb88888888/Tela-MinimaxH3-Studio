@@ -17,9 +17,14 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+---
+
+## [1.2.1] - 2026-12-07
+
 ### Changed
 
-- 自述文件「Best Engine」徽章由 tela v0.4.37 更新为 v0.5.1，与 v1.2.0 Release 中「兼容 tela 最新版本 v0.5.1」的说明保持一致（README.md / README.en.md，GitHub 与 HuggingFace 两端同步）
+- 打包版内置 Tela 引擎由 v0.4.37 升级到 v0.5.1（整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_12.dll / cudart64_12.dll，并更新 `bin/tela.version`）；安装包首次真正带上 v0.5.1，兑现 v1.2.0 Release 中「兼容 tela v0.5.1」的说明（此前 v1.2.0 包内仍是 0.4.37）
+- 自述文件 Release 徽章更新为 v1.2.1；「Best Engine」徽章 v0.5.1 保持不变（README.md / README.en.md，GitHub 与 HuggingFace 两端同步）
 
 ### Fixed
 
@@ -144,7 +149,9 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.0...v1.1.0
