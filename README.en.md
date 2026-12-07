@@ -138,7 +138,7 @@ Borderless self-drawn window, double-click title bar to maximize, light / dark t
 ### Requirements
 
 - Windows 10 / 11 with an NVIDIA GPU, **at least 6 GB VRAM** (prebuilt packages target sm_86 / sm_89 / sm_120, i.e. most RTX 30 / 40 / 50 series cards; see the [tela documentation](https://github.com/sfumato-ai/tela))
-- NVIDIA driver with CUDA 12.8 or newer support
+- NVIDIA driver with CUDA 12.8 or newer support (driver R570+). The bundled engine is the cu128 build and works out of the box. "Update engine" auto-detects your driver: R580+ upgrades to the faster cu134 build, R570–579 stays on cu128, and below R570 prompts you to update the driver first
 - **45 GB+** free disk space for models; existing ComfyUI models can be reused
 - On systems with ≤ 32 GB RAM, set the Windows page file to 45–65 GB on an SSD first to avoid crashes when loading models
 - Python 3.9+; if not installed, the first launch automatically downloads a portable Python 3.12

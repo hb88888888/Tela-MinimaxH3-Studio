@@ -23,9 +23,9 @@
 
 ### Changed
 
-- 内置 Tela 引擎升级至 v0.5.6 cu134（CUDA 13.4 + l2_hints，ABI v5）：整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_13.dll / cudart64_13.dll，移除旧 cu12 DLL，更新 `bin/tela.version` 并随包分发上游 `bin/LICENSE`；隔离目录全链路实测通过（生图 / 多参考图编辑 / 视频 / LoRA / int4 w4a4+w4a8 / 长视频分窗 / ref2va）
-- 打包版「一键更新引擎」优先匹配 `tela-windows-x86_64-cu134.zip`，缺失时回退无后缀包（兼容旧引擎版本）；适配 tela v0.5.6 起按 CUDA 版本分包的资产结构
-- 后端 CUDA 运行库检查改为版本感知：`_cuda_runtime_dlls()` 按 `bin/` 内实际自带 DLL 返回 _12 或 _13 必需项，修复引导日志与 pip 包名同步适配 cu12/cu13，避免升级 cu134 后误报缺库或错误安装 cu12 包
+- 内置 Tela 引擎升级至 v0.5.6 cu128（CUDA 12.8，R570+ 驱动即可运行，ABI v5）：整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_12.dll / cudart64_12.dll，更新 `bin/tela.version` 并随包分发上游 `bin/LICENSE`；隔离目录全链路实测通过（生图 / 多参考图编辑 / 视频 / LoRA / int4 w4a4+w4a8 / 长视频分窗 / ref2va）。选 cu128 而非 cu134 是为了让低驱动用户开箱即用，避免首装即引擎无法启动
+- 打包版「一键更新引擎」改为按本机 NVIDIA 驱动版本自动选包：`detectDriverMajor()` 读取 `nvidia-smi` 主版本号，R580+ 选 `tela-windows-x86_64-cu134.zip`、R570–579 选无后缀包（cu128）、低于 R570 给出升级驱动提示、探测不到时保守用 cu128；适配 tela v0.5.6 起按 CUDA 版本分包的资产结构
+- 后端 CUDA 运行库检查改为版本感知：`_cuda_runtime_dlls()` 按 `bin/` 内实际自带 DLL 返回 _12 或 _13 必需项，修复引导日志与 pip 包名同步适配 cu12/cu13，避免引擎换构建后误报缺库或错误安装错版本包
 - 自述文件徽章更新：Release v1.2.2、Best Engine tela v0.5.6；底部「许可」段拆分为两部分说明：本界面项目 Source-Available Community License v1.0、内置 Tela 引擎自 v0.5.2 起 Business Source License 1.1（BSL-1.1），列明免授权门槛（个人非商业 / 学术非营利 / 财务低于 100 万美元）、60 天宽限期与商业授权联系方式
 
 ---
