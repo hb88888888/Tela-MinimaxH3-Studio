@@ -2,7 +2,7 @@
 
 # Tela - MiniMax H3 - Studio
 
-<a href="./README.en.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue" alt="Language"></a> <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.2.1"><img src="https://img.shields.io/badge/Release-v1.2.1-blue" alt="Release"></a> <a href="https://github.com/sfumato-ai/tela"><img src="https://img.shields.io/badge/Best%20Engine-tela%20v0.5.1-green" alt="Best Engine"></a>
+<a href="./README.en.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue" alt="Language"></a> <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.2.2"><img src="https://img.shields.io/badge/Release-v1.2.2-blue" alt="Release"></a> <a href="https://github.com/sfumato-ai/tela"><img src="https://img.shields.io/badge/Best%20Engine-tela%20v0.5.6-green" alt="Best Engine"></a>
 
 [English](./README.en.md)
 
@@ -176,4 +176,10 @@ H3 视频生成会自动规范化提示词（六段正文、中文台词、静�
 
 ## 许可
 
-[Source-Available Community License v1.0](./LICENSE)。个人非商业使用免费；年营收或累计融资达到 100 万美元的组织需要商业授权；再分发请保留协议并注明改动。
+本项目包含两部分，各自适用不同许可：
+
+**1. 本界面项目（studio/）**：[Source-Available Community License v1.0](./LICENSE)。个人非商业使用免费；年营收或累计融资达到 100 万美元的组织需要商业授权；再分发请保留协议并注明改动。
+
+**2. 内置 Tela 引擎（bin/）**：由 [Sfumato AI](https://github.com/sfumato-ai/tela) 提供，自 v0.5.2 起采用 [Business Source License 1.1](https://github.com/sfumato-ai/tela/blob/main/LICENSE)（BSL-1.1）。满足以下任一条件可免商业授权用于生产：个人非商业用途、学术或非营利研究机构用于非商业研究/教育、或主体年营收/累计融资/年度预算（含关联方合并计算）低于 100 万美元。若超过该门槛，需在 60 天内取得商业授权或停止使用；禁止以白标/托管方式为财务达标第三方提供生产服务，也禁止作为独立通用推理 API 与官方托管服务竞争（作为自有产品内部组件使用不受此限）。完整条款见 `bin/LICENSE` 及[上游仓库](https://github.com/sfumato-ai/tela)。
+
+> 免安装版内置引擎随包分发，使用前请确认你的主体符合上述授权条件；超出门槛请联系 Sfumato AI（enterprise@scrapegraphai.com）取得商业授权。

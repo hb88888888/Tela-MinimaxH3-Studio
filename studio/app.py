@@ -200,6 +200,19 @@ def find_tool(name: str) -> str:
 REQUIRED_CUDA_DLLS = ("cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll")
 
 
+def _cuda_runtime_dlls() -> tuple[str, ...]:
+    """按引擎自带运行库的版本返回必需 DLL（cu128 用 _12，cu134 用 _13）。
+
+    官方引擎包自带 cudart + cublasLt 两个 DLL，不含 cublas64；
+    实测 tela 只用 cublasLt，因此以引擎包实际自带的版本为准，避免误报缺库。
+    """
+    if (BIN_DIR / "cudart64_13.dll").is_file():
+        return ("cudart64_13.dll", "cublasLt64_13.dll")
+    if (BIN_DIR / "cudart64_12.dll").is_file():
+        return ("cudart64_12.dll", "cublasLt64_12.dll")
+    return REQUIRED_CUDA_DLLS  # 引擎包未带运行库时沿用旧布局兜底
+
+
 def discover_nvidia_cuda_bin_dirs() -> list[Path]:
     """Discovers unmodified official NVIDIA CUDA 12 runtime directories (pip packages & CUDA Toolkit)."""
     if os.name != "nt":
@@ -273,7 +286,7 @@ def check_cuda_runtime_details() -> dict[str, Any]:
     inject_nvidia_cuda_paths()
     path_dirs = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
     missing: list[str] = []
-    for dll_name in REQUIRED_CUDA_DLLS:
+    for dll_name in _cuda_runtime_dlls():
         if (BIN_DIR / dll_name).is_file():
             continue
         if any((d / dll_name).is_file() for d in path_dirs):
@@ -2710,7 +2723,7 @@ def api_performance() -> dict[str, Any]:
 
 # ==================== 版本检查更新 ====================
 # 两类版本：客户端（本项目，含 Electron 壳）与 Tela 主程序（上游引擎）
-CLIENT_VERSION = "1.2.1"                                # 当前客户端版本
+CLIENT_VERSION = "1.2.2"                                # 当前客户端版本
 UPDATE_REPO = "hb88888888/Tela-MinimaxH3-Studio"        # 客户端更新仓库
 LOCAL_VERSION = CLIENT_VERSION                          # 兼容旧调用
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
@@ -3159,25 +3172,26 @@ def _local_ai_search_roots() -> list[Path]:
 
 def _worker_fix_cublas() -> dict[str, Any]:
     details = check_cuda_runtime_details()
+    major = "13" if (BIN_DIR / "cudart64_13.dll").is_file() else "12"
     if details["ok"]:
-        TASKS.log("✓ CUDA 12 全套核心运行库 (cudart / cublas / cublasLt) 已就绪！")
+        TASKS.log(f"✓ CUDA {major} 全套核心运行库 (cudart / cublas / cublasLt) 已就绪！")
         return {"ok": True, "source": "already_installed"}
 
-    TASKS.log(f"正在本机检测现有 CUDA 12 运行库 (需补齐: {', '.join(details['missing_dlls'])}) ...")
+    TASKS.log(f"正在本机检测现有 CUDA {major} 运行库 (需补齐: {', '.join(details['missing_dlls'])}) ...")
     found_dir = _try_copy_cublas_from_paths(_local_ai_search_roots())
     details = check_cuda_runtime_details()
     if details["ok"]:
-        TASKS.log(f"✓ 已自动关联本机现有 CUDA 12 运行库：{found_dir}")
+        TASKS.log(f"✓ 已自动关联本机现有 CUDA {major} 运行库：{found_dir}")
         return {"ok": True, "source": found_dir}
 
     missing = details["missing_dlls"]
     pkgs: list[str] = []
-    if "cudart64_12.dll" in missing:
-        pkgs.append("nvidia-cuda-runtime-cu12")
-    if "cublas64_12.dll" in missing or "cublasLt64_12.dll" in missing:
-        pkgs.append("nvidia-cublas-cu12")
+    if f"cudart64_{major}.dll" in missing:
+        pkgs.append(f"nvidia-cuda-runtime-cu{major}")
+    if f"cublas64_{major}.dll" in missing or f"cublasLt64_{major}.dll" in missing:
+        pkgs.append(f"nvidia-cublas-cu{major}")
 
-    TASKS.log(f"⬇ 正在通过 pip 安装 NVIDIA 官方 CUDA 12 运行库包 ({', '.join(pkgs)}，保留完整官方包与许可)...")
+    TASKS.log(f"⬇ 正在通过 pip 安装 NVIDIA 官方 CUDA {major} 运行库包 ({', '.join(pkgs)}，保留完整官方包与许可)...")
     rc = TASKS.run_cmd([
         sys.executable,
         "-m",

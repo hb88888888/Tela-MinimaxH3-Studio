@@ -2,7 +2,7 @@
 
 # Tela - MiniMax H3 - Studio
 
-<a href="./README.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue" alt="Language"></a> <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.2.1"><img src="https://img.shields.io/badge/Release-v1.2.1-blue" alt="Release"></a> <a href="https://github.com/sfumato-ai/tela"><img src="https://img.shields.io/badge/Best%20Engine-tela%20v0.5.1-green" alt="Best Engine"></a>
+<a href="./README.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue" alt="Language"></a> <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases/tag/v1.2.2"><img src="https://img.shields.io/badge/Release-v1.2.2-blue" alt="Release"></a> <a href="https://github.com/sfumato-ai/tela"><img src="https://img.shields.io/badge/Best%20Engine-tela%20v0.5.6-green" alt="Best Engine"></a>
 
 [中文](./README.md)
 
@@ -195,4 +195,10 @@ Generated files go into **`outputs\` in the extraction root** (next to the exe);
 
 ## License
 
-[Source-Available Community License v1.0](./LICENSE). Free for personal, non-commercial use. Organizations with annual revenue or cumulative funding of USD 1 million or more need a commercial license. Redistribution must keep the license and mark changes.
+This project bundles two components under separate licenses:
+
+**1. UI project (`studio/`)**: [Source-Available Community License v1.0](./LICENSE). Free for personal, non-commercial use. Organizations with annual revenue or cumulative funding of USD 1 million or more need a commercial license. Redistribution must keep the license and mark changes.
+
+**2. Bundled Tela engine (`bin/`)**: provided by [Sfumato AI](https://github.com/sfumato-ai/tela), licensed under the [Business Source License 1.1](https://github.com/sfumato-ai/tela/blob/main/LICENSE) (BSL-1.1) since v0.5.2. Production use without a commercial license is granted if you are (a) an individual using it for personal or non-commercial purposes, (b) an accredited academic or non-profit research institution using it strictly for non-commercial research or education, or (c) an entity whose annual revenue, cumulative funding, or annual operating budget (combined across affiliates) is strictly below USD 1,000,000. Above that threshold you have 60 days to obtain a commercial license or cease production use. White-label/managed hosting for a qualifying third party and offering a standalone general-purpose inference API in competition with the licensor's hosted services are excluded (use as an internal component of your own product is permitted). Full terms are in `bin/LICENSE` and the [upstream repository](https://github.com/sfumato-ai/tela).
+
+> The portable build ships the engine in the package. Please confirm your entity qualifies for the grant before use; above the threshold, contact Sfumato AI (enterprise@scrapegraphai.com) for a commercial license.

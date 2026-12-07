@@ -19,6 +19,17 @@
 
 ---
 
+## [1.2.2] - 2026-12-08
+
+### Changed
+
+- 内置 Tela 引擎升级至 v0.5.6 cu134（CUDA 13.4 + l2_hints，ABI v5）：整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_13.dll / cudart64_13.dll，移除旧 cu12 DLL，更新 `bin/tela.version` 并随包分发上游 `bin/LICENSE`；隔离目录全链路实测通过（生图 / 多参考图编辑 / 视频 / LoRA / int4 w4a4+w4a8 / 长视频分窗 / ref2va）
+- 打包版「一键更新引擎」优先匹配 `tela-windows-x86_64-cu134.zip`，缺失时回退无后缀包（兼容旧引擎版本）；适配 tela v0.5.6 起按 CUDA 版本分包的资产结构
+- 后端 CUDA 运行库检查改为版本感知：`_cuda_runtime_dlls()` 按 `bin/` 内实际自带 DLL 返回 _12 或 _13 必需项，修复引导日志与 pip 包名同步适配 cu12/cu13，避免升级 cu134 后误报缺库或错误安装 cu12 包
+- 自述文件徽章更新：Release v1.2.2、Best Engine tela v0.5.6；底部「许可」段拆分为两部分说明：本界面项目 Source-Available Community License v1.0、内置 Tela 引擎自 v0.5.2 起 Business Source License 1.1（BSL-1.1），列明免授权门槛（个人非商业 / 学术非营利 / 财务低于 100 万美元）、60 天宽限期与商业授权联系方式
+
+---
+
 ## [1.2.1] - 2026-12-07
 
 ### Changed
@@ -149,7 +160,8 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.1.1...v1.1.2
