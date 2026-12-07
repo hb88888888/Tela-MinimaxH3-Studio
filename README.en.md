@@ -8,8 +8,6 @@
 
 Tela - MiniMax H3 - Studio is a **fully local** AI video / image creation studio. It wraps the command-line tool [sfumato-ai/tela](https://github.com/sfumato-ai/tela) for the [MiniMax-H3](https://github.com/MiniMax-AI/MiniMax-H3) model in a ready-to-use graphical interface. Upload your materials, describe what you want, click a button, and get images or videos — all computation happens on your own machine, with no cloud account required.
 
-> 🙏 **Credits**: The frontend interface is based on the project by [panxxpan/Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio). Thanks to the original author.
-
 There are two ways to use this project:
 
 - **Portable build (recommended for end users)**: download `tela-studio-x.x.x-x64.zip` from [Releases](https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases), extract it and double-click `tela studio.exe` in the root folder. No installation, no registry changes. The bundle already includes the Tela main program and CUDA runtime, but **not the models** (prepare those yourself, usually tens of GB) and not Python (a portable copy is downloaded on first launch). The `outputs/` library sits in the extraction root, next to the exe.
@@ -190,8 +188,8 @@ Generated files go into **`outputs\` in the extraction root** (next to the exe);
 
 ## Contributors
 
-- [panxxpan](https://github.com/panxxpan) — original author of the frontend interface; this fork is based on their [Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio).
 - [hb88888888](https://github.com/hb88888888) — maintainer of this fork.
+- [panxxpan](https://github.com/panxxpan) — original author of the frontend interface; this fork is based on their [Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio).
 
 ---
 

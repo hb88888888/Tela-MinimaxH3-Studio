@@ -8,8 +8,6 @@
 
 Tela - MiniMax H3 - Studio 是一个**纯本地运行**的 AI 视频 / 图片创作中台，把 [MiniMax-H3](https://github.com/MiniMax-AI/MiniMax-H3) 模型的命令行工具 [sfumato-ai/tela](https://github.com/sfumato-ai/tela) 包装成一套开箱即用的图形界面。上传素材、填好描述、点按钮即可出图出片，所有计算都在你自己的电脑上完成，无需云端账号。
 
-> 🙏 **致谢**：本软件的前端界面基于 [panxxpan/Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio) 作者的项目开发，在此表示感谢。
-
 本项目提供两种使用形态：
 
 - **免安装版（推荐，给使用者）**：从 [Releases](https://github.com/hb88888888/Tela-MinimaxH3-Studio/releases) 下载 `tela-studio-x.x.x-x64.zip`，解压后双击根目录的 `tela studio.exe` 即用，不需要安装、不写注册表。包内已含 Tela 主程序与 CUDA 运行库，**不含模型**（模型需自己准备，通常几十 GB）与 Python（首次启动会自动下载绿色版）。作品库 `outputs/` 就在解压包根目录，与 exe 平级，作品全存这里。
@@ -171,8 +169,8 @@ H3 视频生成会自动规范化提示词（六段正文、中文台词、静�
 
 ## 贡献者
 
-- [panxxpan](https://github.com/panxxpan) — 前端界面原始作者，本分支基于其 [Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio) 开发。
 - [hb88888888](https://github.com/hb88888888) — 本分支维护者。
+- [panxxpan](https://github.com/panxxpan) — 前端界面原始作者，本分支基于其 [Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio) 开发。
 
 ---
 
