@@ -5687,11 +5687,9 @@ function imageBatchCount() {
 async function submitImageQueue(base, labelPrefix) {
   const n = imageBatchCount();
   const jobs = [];
-  const baseSeed = Number(base.seed ?? -1);
   for (let i = 1; i <= n; i++) {
+    // 每张原样复制当前配置：固定种子就是同一个种子，-1 仍由引擎逐张随机
     const overrides = Object.assign({}, base);
-    // 固定种子时按张递增，避免 N 张完全一样；-1 交给引擎每次随机
-    if (Number.isFinite(baseSeed) && baseSeed >= 0) overrides.seed = baseSeed + i - 1;
     jobs.push({
       label: `${labelPrefix} ${i}/${n}`,
       workflow: base.workflow || '',
