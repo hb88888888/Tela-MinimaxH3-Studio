@@ -1816,9 +1816,9 @@
 
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;">
           <span class="label-sm">一次生成</span>
-          <input type="number" id="img-batch-count" value="1" min="1" max="20" style="width:70px;" />
+          <input type="number" id="img-batch-count" value="1" min="1" max="1000" style="width:78px;" />
           <span style="font-size:12.5px;font-weight:600;">张</span>
-          <span style="font-size:11.5px;color:var(--muted);">同一设置排队执行；队列运行中也能继续追加</span>
+          <span style="font-size:11.5px;color:var(--muted);">同一设置排队执行；可填更大数量，超过 100 自动分批提交，队列运行中也能继续追加</span>
         </div>
 
         <button class="btn btn-primary btn-cta" id="img-submit-btn" onclick="submitImage()">🎨 生成超清大图</button>
@@ -5680,7 +5680,8 @@ async function submitSwap() {
 function imageBatchCount() {
   const el = document.getElementById('img-batch-count');
   const n = parseInt(el && el.value, 10);
-  return Math.max(1, Math.min(20, Number.isFinite(n) ? n : 1));
+  // 单次输入上限只是防误触的安全阀；队列本身没有总任务数上限，运行中可继续追加
+  return Math.max(1, Math.min(1000, Number.isFinite(n) ? n : 1));
 }
 
 // 把当前生图配置复制 N 份提交到串行队列；运行中提交会自动追加到未完成队列末尾
@@ -5699,13 +5700,27 @@ async function submitImageQueue(base, labelPrefix) {
       overrides: overrides
     });
   }
-  const r = await api('/api/batch/submit', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jobs: jobs, on_error: 'continue', append: true })
-  });
-  if (r && r.ok === false) throw new Error(r.message || '提交失败');
+  // 后端单次最多 100 个任务；更多张自动切成多批 append 提交，队列总长度不受限
+  const CHUNK = 100;
+  let created = 0, appended = 0;
+  try {
+    for (let start = 0; start < jobs.length; start += CHUNK) {
+      const part = jobs.slice(start, start + CHUNK);
+      const r = await api('/api/batch/submit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobs: part, on_error: 'continue', append: true })
+      });
+      if (r && r.ok === false) throw new Error(r.message || '提交失败');
+      if (r && r.appended) appended += part.length; else created += part.length;
+    }
+  } catch (e) {
+    throw new Error(`已提交 ${created + appended} 张，剩余 ${n - created - appended} 张未提交：${e.message || e}`);
+  }
   if (typeof perfToast === 'function') {
-    perfToast(r && r.appended ? `已追加 ${n} 张到队列末尾` : `已加入 ${n} 张到队列`, false);
+    const msg = created && appended
+      ? `已新建队列 ${created} 张，并追加 ${appended} 张到队尾`
+      : appended ? `已追加 ${appended} 张到队列末尾` : `已加入 ${created} 张到队列`;
+    perfToast(msg, false);
   }
 }
 
