@@ -19,6 +19,14 @@
 
 ---
 
+## [1.2.5] - 2026-12-09
+
+### Changed
+
+- 内置 Tela 引擎升级至 v0.5.17 cu128（ABI v5、CUDA 12.8）：整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_12.dll / cudart64_12.dll，更新 `bin/tela.version`、自述文件 Release/Best Engine 徽章与客户端版本号 1.2.5；上游本次以代码重构、测试与 CI 整理为主（无新增或变更 CLI 参数），隔离目录 fail-closed 全参数链路复测通过，画质对比 v0.5.8 无退化、无可见提升
+
+---
+
 ## [1.2.4] - 2026-12-08
 
 ### Changed
@@ -180,7 +188,8 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.1...v1.2.2
