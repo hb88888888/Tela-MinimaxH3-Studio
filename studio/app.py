@@ -1810,6 +1810,11 @@ def _req_material_paths(req) -> list[str]:
         paths.append(req.last_frame)
     if getattr(req, "audio_mode", "") == "custom_file" and getattr(req, "audio_file", ""):
         paths.append(req.audio_file)
+    if getattr(req, "role_image", ""):
+        paths.append(req.role_image)
+    if getattr(req, "guide_video", ""):
+        paths.append(req.guide_video)
+    paths.extend(getattr(req, "extra_ref_images", []) or [])
     return paths
 
 
@@ -1842,6 +1847,28 @@ def _run_batch_generation(job: dict[str, Any]) -> dict[str, Any]:
             raise BatchSkipped("请先配置模型目录")
         doc = run_tela_doctor(cfg["models_dir"])
         return _worker_gen_image(req, cfg, doc["vram_total_gb"])
+
+    # 人物替换是视频子类型：video_submode=swap 或带 role_image/guide_video 时走专用 worker
+    swap_sub = str(payload.get("video_submode") or "").strip().lower()
+    if kind == "video" and (
+        swap_sub in ("swap", "faceswap", "face_swap", "人物替换", "换人")
+        or payload.get("role_image") or payload.get("guide_video")
+    ):
+        swap_fields = {k: v for k, v in payload.items() if k in SwapGenReq.model_fields}
+        swap_fields.setdefault("role_desc", str(payload.get("prompt") or "人物替换"))
+        refs = payload.get("refs") or []
+        if refs:
+            swap_fields.setdefault("role_image", str(refs[0]))
+            if len(refs) > 1:
+                swap_fields.setdefault("guide_video", str(refs[1]))
+        req = SwapGenReq(**swap_fields)
+        _assert_materials_present(req, batch=True)
+        _apply_workflow_to_req(req)
+        cfg = load_config()
+        if not cfg.get("models_dir"):
+            raise BatchSkipped("请先配置模型目录")
+        doc = run_tela_doctor(cfg["models_dir"])
+        return _worker_gen_swap(req, cfg, doc["vram_total_gb"])
 
     # 视频：构造请求，显式字段（workflow/seconds/size/overrides 展开）优先
     fields = {k: v for k, v in payload.items() if k in VideoGenReq.model_fields}
@@ -5268,6 +5295,8 @@ def _batch_job_kind(job: BatchJobReq) -> str:
     explicit = str(getattr(job, "kind", "") or "").strip().lower()
     if explicit in ("image", "img", "图片", "生图", "photo", "picture"):
         return "image"
+    if explicit in ("swap", "faceswap", "face_swap", "换人", "人物替换"):
+        return "video"  # 人物替换是视频子类型，对外统一归类为 video
     if explicit in ("video", "视频", "vid", "clip"):
         return "video"
     wf = load_workflows().get("workflows", {}).get(job.workflow or "")
@@ -5275,7 +5304,28 @@ def _batch_job_kind(job: BatchJobReq) -> str:
         wf_kind = str(wf.get("kind") or "").strip().lower()
         if wf_kind in ("image", "img", "photo", "picture"):
             return "image"
+        if wf_kind in ("swap", "faceswap", "face_swap"):
+            return "video"
     return "video"
+
+
+def _batch_job_material_paths(job: BatchJobReq) -> list[str]:
+    """收集批量任务提交前要校验的素材：refs + overrides 里的各类素材字段。"""
+    paths = [str(x) for x in (job.refs or []) if x]
+    ov = job.overrides or {}
+    for key in ("ref_image", "first_frame", "last_frame",
+                "role_image", "guide_video"):
+        val = ov.get(key)
+        if isinstance(val, str) and val.strip():
+            paths.append(val.strip())
+    if str(ov.get("audio_mode") or "") == "custom_file" and isinstance(ov.get("audio_file"), str):
+        if ov["audio_file"].strip():
+            paths.append(ov["audio_file"].strip())
+    for key in ("ref_items", "ref_images", "extra_ref_images"):
+        val = ov.get(key)
+        if isinstance(val, list):
+            paths.extend(str(x) for x in val if x)
+    return paths
 
 
 def _request_source(request: Request) -> str:
@@ -5361,7 +5411,7 @@ def api_batch_submit(req: BatchSubmitReq, request: Request) -> dict[str, Any]:
     # 提交前统一校验素材：汇总全部缺失项，一次性返回，避免排队后才发现缺文件
     material_errors: list[str] = []
     for i, job in enumerate(req.jobs):
-        miss = _missing_material_paths(list(job.refs or []))
+        miss = _missing_material_paths(_batch_job_material_paths(job))
         if miss:
             material_errors.append(f"第 {i + 1} 个任务（{job.label or '未命名'}）：" + "；".join(miss))
     if material_errors:

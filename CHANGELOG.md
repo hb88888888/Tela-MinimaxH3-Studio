@@ -20,10 +20,12 @@
 ### Added
 
 - 文生图 / 图像编辑页新增「一次生成 N 张」（1–1000，单次输入上限只是防误触，队列总数无上限）：同一设置复制成 N 个串行任务，超过 100 张自动按后端上限分批 append 提交；队列运行中也能再次提交并追加到当前队列末尾，队列页可逐个停止 / 删除，种子原样沿用当前设置
+- 视频 / 人物替换页同样新增「一次生成 N 条」：可与生图任务混在同一队列里穿插追加，人物替换对外仍归类为视频，执行时走其专用 worker
 
 ### Changed
 
 - `POST /api/batch/submit` 新增 `append`（默认 true）：有活动批次时把新任务 push 到当前批次未完成数组末尾，不再返回 409；单 GPU 串行语义与素材预校验保持不变
+- 批量执行器支持 image / video 混合串行；人物替换归为 video 子类型（`video_submode=swap`），走专用 worker 且队列类型显示为视频；提交前素材校验覆盖 overrides 中的 ref_image、first_frame、last_frame、role_image、guide_video、extra_ref_images 等字段
 
 ### Fixed
 

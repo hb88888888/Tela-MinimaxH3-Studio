@@ -1667,6 +1667,13 @@
           </div>
         </details>
 
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;">
+          <span class="label-sm">一次生成</span>
+          <input type="number" id="swap-batch-count" value="1" min="1" max="1000" style="width:78px;" />
+          <span style="font-size:12.5px;font-weight:600;">条</span>
+          <span style="font-size:11.5px;color:var(--muted);">与生图/视频共用同一队列，可混合追加</span>
+        </div>
+
         <button class="btn btn-primary btn-cta" onclick="submitSwap()">🎭 开始人物替换</button>
       </div>
 
@@ -2011,6 +2018,13 @@
             <p class="wf-note">LoRA 列表为前端展示，生成时仍使用当前已接入的 LoRA（下一轮接入）。</p>
           </div>
         </details>
+
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;">
+          <span class="label-sm">一次生成</span>
+          <input type="number" id="vid-batch-count" value="1" min="1" max="1000" style="width:78px;" />
+          <span style="font-size:12.5px;font-weight:600;">条</span>
+          <span style="font-size:11.5px;color:var(--muted);">与生图/换人共用同一队列，可混合追加</span>
+        </div>
 
         <button class="btn btn-primary btn-cta" onclick="submitVideo()">🎬 生成有声视频</button>
       </div>
@@ -5637,6 +5651,23 @@ async function polishPrompt(mode) {
   } catch (e) { alert(e.message); }
 }
 
+async function submitSwapQueue(base) {
+  const n = queueCount('swap-batch-count');
+  const jobs = [];
+  for (let i = 1; i <= n; i++) {
+    jobs.push({
+      label: `人物替换 ${i}/${n}`,
+      workflow: base.workflow || '',
+      kind: 'video',  // 人物替换是视频子类型，队列里统一显示为视频
+      prompt: base.prompt,
+      refs: [base.role_image, base.guide_video].filter(Boolean),
+      // 每条原样复制当前配置：固定种子不递增
+      overrides: Object.assign({}, base)
+    });
+  }
+  await submitQueueJobs(jobs, '条');
+}
+
 async function submitSwap() {
   const ckpt = document.getElementById('swap-ckpt').value;
   if (!ckpt) return openModal('modelsModal');
@@ -5644,44 +5675,71 @@ async function submitSwap() {
   if (!STATE.uploads['swap-video']) return alert('请先上传原动作视频');
   if (!STATE.swapManualPrompt) syncSwapPromptPreview();
   const finalPrompt = (document.getElementById('swap-final-prompt')?.value || '').trim();
+  const roleDesc = document.getElementById('swap-role-desc').value;
+  const base = {
+    workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('swap') || {}).workflow || '',
+    checkpoint: ckpt,
+    lora: document.getElementById('swap-lora').value || 'auto',
+    use_codecopsd: document.getElementById('swap-codecopsd').checked,
+    role_image: STATE.uploads['swap-role'],
+    extra_ref_images: STATE.multiTrays['swap-extra'].map(x => x.path),
+    guide_video: STATE.uploads['swap-video'],
+    role_desc: roleDesc,
+    target_desc: (document.getElementById('swap-target-desc')?.value || ''),
+    custom_prompt: finalPrompt,
+    char_type: document.getElementById('swap-char-type').value,
+    prompt_style: document.getElementById('swap-prompt-style').value,
+    is_turnaround: document.getElementById('swap-turnaround').checked,
+    keep_bg: document.getElementById('swap-keep-bg').checked,
+    blur_mode: document.getElementById('swap-blur').value,
+    guide_mp: (document.getElementById('swap-guide-mp')?.value || 'auto'),
+    duration_mode: STATE.swapDuration,
+    start_sec: parseFloat(document.getElementById('swap-start-sec').value || '0'),
+    size: document.getElementById('swap-size').value,
+    steps: parseInt(document.getElementById('swap-steps').value || '0', 10),
+    audio_mode: document.getElementById('swap-audio').value,
+    seed: parseInt(document.getElementById('swap-seed').value || '1489', 10),
+    extra_args: document.getElementById('swap-extra-args').value || '',
+    video_submode: 'swap',  // 后端据此走人物替换专用 worker，对外仍是视频任务
+    prompt: finalPrompt || roleDesc || '人物替换'
+  };
   try {
-    await api('/api/generate/swap', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('swap') || {}).workflow || '',
-        checkpoint: ckpt,
-        lora: document.getElementById('swap-lora').value || 'auto',
-        use_codecopsd: document.getElementById('swap-codecopsd').checked,
-        role_image: STATE.uploads['swap-role'],
-        extra_ref_images: STATE.multiTrays['swap-extra'].map(x => x.path),
-        guide_video: STATE.uploads['swap-video'],
-        role_desc: document.getElementById('swap-role-desc').value,
-        target_desc: (document.getElementById('swap-target-desc')?.value || ''),
-        custom_prompt: finalPrompt,
-        char_type: document.getElementById('swap-char-type').value,
-        prompt_style: document.getElementById('swap-prompt-style').value,
-        is_turnaround: document.getElementById('swap-turnaround').checked,
-        keep_bg: document.getElementById('swap-keep-bg').checked,
-        blur_mode: document.getElementById('swap-blur').value,
-        guide_mp: (document.getElementById('swap-guide-mp')?.value || 'auto'),
-        duration_mode: STATE.swapDuration,
-        start_sec: parseFloat(document.getElementById('swap-start-sec').value || '0'),
-        size: document.getElementById('swap-size').value,
-        steps: parseInt(document.getElementById('swap-steps').value || '0', 10),
-        audio_mode: document.getElementById('swap-audio').value,
-        seed: parseInt(document.getElementById('swap-seed').value || '1489', 10),
-        extra_args: document.getElementById('swap-extra-args').value || ''
-      })
-    });
+    await submitSwapQueue(base);
     pollTaskNow();
   } catch (e) { alert(e.message); }
 }
 
-function imageBatchCount() {
-  const el = document.getElementById('img-batch-count');
+// 单次输入上限只是防误触的安全阀；队列本身没有总任务数上限，运行中可继续追加
+function queueCount(inputId) {
+  const el = document.getElementById(inputId);
   const n = parseInt(el && el.value, 10);
-  // 单次输入上限只是防误触的安全阀；队列本身没有总任务数上限，运行中可继续追加
   return Math.max(1, Math.min(1000, Number.isFinite(n) ? n : 1));
+}
+const imageBatchCount = () => queueCount('img-batch-count');
+
+// 通用提交：后端单次最多 100 个任务，更多自动切成多批 append；图像/视频/换人共用同一队列
+async function submitQueueJobs(jobs, unit) {
+  const CHUNK = 100;
+  let created = 0, appended = 0;
+  try {
+    for (let start = 0; start < jobs.length; start += CHUNK) {
+      const part = jobs.slice(start, start + CHUNK);
+      const r = await api('/api/batch/submit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobs: part, on_error: 'continue', append: true })
+      });
+      if (r && r.ok === false) throw new Error(r.message || '提交失败');
+      if (r && r.appended) appended += part.length; else created += part.length;
+    }
+  } catch (e) {
+    throw new Error(`已提交 ${created + appended} ${unit}，剩余 ${jobs.length - created - appended} ${unit}未提交：${e.message || e}`);
+  }
+  if (typeof perfToast === 'function') {
+    const msg = created && appended
+      ? `已新建队列 ${created} ${unit}，并追加 ${appended} ${unit}到队尾`
+      : appended ? `已追加 ${appended} ${unit}到队列末尾` : `已加入 ${created} ${unit}到队列`;
+    perfToast(msg, false);
+  }
 }
 
 // 把当前生图配置复制 N 份提交到串行队列；运行中提交会自动追加到未完成队列末尾
@@ -5700,28 +5758,7 @@ async function submitImageQueue(base, labelPrefix) {
       overrides: overrides
     });
   }
-  // 后端单次最多 100 个任务；更多张自动切成多批 append 提交，队列总长度不受限
-  const CHUNK = 100;
-  let created = 0, appended = 0;
-  try {
-    for (let start = 0; start < jobs.length; start += CHUNK) {
-      const part = jobs.slice(start, start + CHUNK);
-      const r = await api('/api/batch/submit', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobs: part, on_error: 'continue', append: true })
-      });
-      if (r && r.ok === false) throw new Error(r.message || '提交失败');
-      if (r && r.appended) appended += part.length; else created += part.length;
-    }
-  } catch (e) {
-    throw new Error(`已提交 ${created + appended} 张，剩余 ${n - created - appended} 张未提交：${e.message || e}`);
-  }
-  if (typeof perfToast === 'function') {
-    const msg = created && appended
-      ? `已新建队列 ${created} 张，并追加 ${appended} 张到队尾`
-      : appended ? `已追加 ${appended} 张到队列末尾` : `已加入 ${created} 张到队列`;
-    perfToast(msg, false);
-  }
+  await submitQueueJobs(jobs, '张');
 }
 
 async function submitImage() {
@@ -5749,6 +5786,23 @@ async function submitImage() {
   } catch (e) { alert(e.message); }
 }
 
+async function submitVideoQueue(base) {
+  const n = queueCount('vid-batch-count');
+  const jobs = [];
+  for (let i = 1; i <= n; i++) {
+    jobs.push({
+      label: `${base.video_submode === 'fl2va' ? '首尾帧' : base.video_submode === 'multiref' ? '多参' : '视频'} ${i}/${n}`,
+      workflow: base.workflow || '',
+      kind: 'video',
+      prompt: base.prompt,
+      refs: (base.ref_items || []).slice(),
+      // 每条原样复制当前配置：固定种子不递增
+      overrides: Object.assign({}, base)
+    });
+  }
+  await submitQueueJobs(jobs, '条');
+}
+
 async function submitVideo() {
   const ckpt = document.getElementById('vid-ckpt').value;
   if (!ckpt) return openModal('modelsModal');
@@ -5761,28 +5815,26 @@ async function submitVideo() {
   if (sub === 'fl2va' && !STATE.uploads['vid-first'] && !STATE.uploads['vid-last']) {
     return alert('首尾帧模式下请上传起始首帧图或结束尾帧图');
   }
+  const base = {
+    workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('video') || {}).workflow || '',
+    checkpoint: ckpt,
+    lora: document.getElementById('vid-lora').value || 'auto',
+    prompt,
+    video_submode: sub,
+    ref_image: STATE.uploads['vid-ref'] || '',
+    ref_items: STATE.multiTrays['vid-multi'].map(x => x.path),
+    first_frame: STATE.uploads['vid-first'] || '',
+    last_frame: STATE.uploads['vid-last'] || '',
+    audio_file: STATE.uploads['vid-audio-file'] || '',
+    size: document.getElementById('vid-size').value,
+    seconds: parseInt(document.getElementById('vid-seconds').value || '5', 10),
+    steps: parseInt(document.getElementById('vid-steps').value || '0', 10),
+    audio_mode: document.getElementById('vid-audio').value,
+    seed: parseInt(document.getElementById('vid-seed').value || '-1', 10),
+    extra_args: document.getElementById('vid-extra-args').value || ''
+  };
   try {
-    await api('/api/generate/video', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('video') || {}).workflow || '',
-        checkpoint: ckpt,
-        lora: document.getElementById('vid-lora').value || 'auto',
-        prompt,
-        video_submode: sub,
-        ref_image: STATE.uploads['vid-ref'] || '',
-        ref_items: STATE.multiTrays['vid-multi'].map(x => x.path),
-        first_frame: STATE.uploads['vid-first'] || '',
-        last_frame: STATE.uploads['vid-last'] || '',
-        audio_file: STATE.uploads['vid-audio-file'] || '',
-        size: document.getElementById('vid-size').value,
-        seconds: parseInt(document.getElementById('vid-seconds').value || '5', 10),
-        steps: parseInt(document.getElementById('vid-steps').value || '0', 10),
-        audio_mode: document.getElementById('vid-audio').value,
-        seed: parseInt(document.getElementById('vid-seed').value || '-1', 10),
-        extra_args: document.getElementById('vid-extra-args').value || ''
-      })
-    });
+    await submitVideoQueue(base);
     pollTaskNow();
   } catch (e) { alert(e.message); }
 }
