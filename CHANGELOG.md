@@ -19,6 +19,18 @@
 
 ---
 
+## [1.2.4] - 2026-12-08
+
+### Changed
+
+- 内置 Tela 引擎升级至 v0.5.8 cu128（ABI v5、CUDA 12.8）：整套替换 tela.exe / tela.dll / h3.dll / cublasLt64_12.dll / cudart64_12.dll，更新 `bin/tela.version` 并随包分发上游 LICENSE；CLI 参数与 v0.5.6 完全一致、无需改代码，隔离目录 11 项全链路实测通过（生图 / 多参考图编辑 / 视频 / LoRA / int4 w4a4+w4a8 / 长视频分窗 / ref2va / spark / vram-budget 3gb+6gb）
+
+### Fixed
+
+- 上游 v0.5.8 修复 Windows 无 CUDA 驱动时 `vram::usable_bytes` 崩溃，误装用户不再直接闪退
+
+---
+
 ## [1.2.3] - 2026-12-08
 
 ### Added
@@ -168,7 +180,8 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.3...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.0...v1.2.1
