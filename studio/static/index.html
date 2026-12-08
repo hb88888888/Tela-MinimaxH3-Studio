@@ -2653,8 +2653,8 @@
             <select id="wf-edit-kind"><option value="video">视频</option><option value="image">生图</option><option value="swap">换人</option></select></div>
           <div class="field-sm"><span class="label-sm">主模型 checkpoint（auto 或精确文件名）</span>
             <select id="wf-edit-ckpt"></select><datalist id="wf-ckpt-list"></datalist></div>
-          <div class="field-sm"><span class="label-sm">LoRA 组合（每行一个：文件名[:权重[:模式]]）</span>
-            <textarea id="wf-edit-loras" rows="3" placeholder="pika_h3_flex_turbo_2step_draft_ref2va.safetensors:1.0:fold"></textarea>
+          <div class="field-sm"><span class="label-sm">LoRA 组合（每行一个：文件名[:权重]，可无限行叠加）</span>
+            <textarea id="wf-edit-loras" rows="3" placeholder="pika_h3_flex_turbo_2step_draft_ref2va.safetensors:1.0"></textarea>
             <datalist id="wf-lora-list"></datalist></div>
           <div class="field-sm"><span class="label-sm">默认参数（JSON）</span>
             <textarea id="wf-edit-defaults" rows="2" placeholder='{}'></textarea></div>
@@ -6737,7 +6737,6 @@ function wfPlaceEditor(bizKey, editName) {
   });
 }
 let WF_LORA_OPTIONS = [];
-const WF_MODE_LABEL = { fold: '默认叠加', branch: '分支增强', ref: '参考控制' };
 
 async function wfReload() {
   try {
@@ -6778,7 +6777,8 @@ function wfOpenEditor(name) {
   if (wfCk && !Array.from(wfCk.options).some(o => o.value === wfCkV)) wfCk.add(new Option(wfCkV, wfCkV));
   if (wfCk) wfCk.value = wfCkV;
   document.getElementById('wf-edit-loras').value = w ? (w.loras || []).map(l =>
-    typeof l === 'string' ? l : [l.path, l.weight != null ? l.weight : 1, l.mode || ''].filter(x => x !== '').join(':')
+    typeof l === 'string' ? l.split(':').slice(0, 2).join(':')
+      : [l.path, l.weight != null ? l.weight : 1].filter(x => x !== '').join(':')
   ).join('\n') : '';
   document.getElementById('wf-edit-defaults').value = w ? JSON.stringify(w.defaults || {}) : '{}';
   document.getElementById('wf-edit-engine').value = w ? JSON.stringify(w.engine || {}) : '{}';
@@ -6805,11 +6805,10 @@ async function wfFillDatalists() {
       const box = document.getElementById('wf-loras-' + kind); if (!box) return;
       const rows = Array.from(box.querySelectorAll('[data-lora-row]')).map(row => ({
         path: row.querySelector('.wf-lora-file') ? row.querySelector('.wf-lora-file').value : '',
-        weight: row.querySelector('.wf-lora-weight') ? row.querySelector('.wf-lora-weight').value : 1,
-        mode: row.querySelector('.wf-lora-mode') ? row.querySelector('.wf-lora-mode').value : 'fold'
+        weight: row.querySelector('.wf-lora-weight') ? row.querySelector('.wf-lora-weight').value : 1
       }));
       box.innerHTML = '';
-      rows.forEach(row => wfAddLoraRow(kind, row.path, row.weight, row.mode));
+      rows.forEach(row => wfAddLoraRow(kind, row.path, row.weight));
     });
   } catch (e) {}
 }
@@ -6819,7 +6818,7 @@ async function wfSave() {
   if (!name) { nameEl.focus(); document.getElementById('wf-edit-msg').textContent = '请填工作流名'; return; }
   const loras = document.getElementById('wf-edit-loras').value.split('\n').map(s => s.trim()).filter(Boolean).map(line => {
     const p = line.split(':');
-    return { path: p[0], weight: p[1] ? parseFloat(p[1]) : 1.0, mode: p[2] || '' };
+    return { path: p[0], weight: p[1] ? parseFloat(p[1]) : 1.0 };
   });
   const defaults = wfParseVal(document.getElementById('wf-edit-defaults').value);
   const engine = wfParseVal(document.getElementById('wf-edit-engine').value);
@@ -6869,20 +6868,17 @@ function wfLoraOptionsHtml(selected) {
   if (selected && !WF_LORA_OPTIONS.includes(selected)) html += `<option value="${esc(selected)}" selected>${esc(selected)}</option>`;
   return html;
 }
-function wfLoraRowHtml(path, weight, mode) {
+function wfLoraRowHtml(path, weight) {
   const w = (weight == null || weight === '') ? 1.0 : weight;
-  const m = mode || 'fold';
-  const modes = Object.keys(WF_MODE_LABEL).map(k => `<option value="${k}"${k === m ? ' selected' : ''}>${WF_MODE_LABEL[k]}</option>`).join('');
   return `<div class="wf-lora-blk" data-lora-row>
     <div class="wf-lora-head"><span>LoRA</span><button type="button" class="btn btn-sm" onclick="this.closest('[data-lora-row]').remove()">移除</button></div>
     <div class="wf-row"><span>文件</span><select class="wf-lora-file" style="width:62%">${wfLoraOptionsHtml(path)}</select></div>
     <div class="wf-row"><span>强度</span><input class="wf-lora-weight" type="number" step="0.1" value="${w}" style="width:62%" /></div>
-    <div class="wf-row"><span>叠加方式</span><select class="wf-lora-mode" style="width:62%">${modes}</select></div>
   </div>`;
 }
-function wfAddLoraRow(kind, path, weight, mode) {
+function wfAddLoraRow(kind, path, weight) {
   const box = document.getElementById(kind === 'wz' ? 'wz-loras' : 'wf-loras-' + kind); if (!box) return;
-  box.insertAdjacentHTML('beforeend', wfLoraRowHtml(path || '', weight, mode));
+  box.insertAdjacentHTML('beforeend', wfLoraRowHtml(path || '', weight));
 }
 function wzAddLora() { wfAddLoraRow('wz'); }
 function wfFillAdvanced(kind, w) {
@@ -6890,10 +6886,9 @@ function wfFillAdvanced(kind, w) {
   box.innerHTML = '';
   const loras = (w && w.loras && w.loras.length) ? w.loras : [''];
   loras.forEach(l => {
-    const path = typeof l === 'string' ? l : (l.path || '');
+    const path = typeof l === 'string' ? l.split(':')[0] : (l.path || '');
     const weight = typeof l === 'string' ? 1 : l.weight;
-    const mode = typeof l === 'string' ? 'fold' : l.mode;
-    wfAddLoraRow(kind, path, weight, mode);
+    wfAddLoraRow(kind, path, weight);
   });
   const ckptId = kind === 'image' ? 'img-ckpt' : kind === 'video' ? 'vid-ckpt' : 'swap-ckpt';
   const ck = document.getElementById(ckptId);
@@ -7219,10 +7214,9 @@ function wzFill(name, presetType) {
     loraBox.innerHTML = '';
     const loras = (w && w.loras) ? w.loras : [];
     if (loras.length) loras.forEach(l => {
-      const path = typeof l === 'string' ? l : (l.path || '');
+      const path = typeof l === 'string' ? l.split(':')[0] : (l.path || '');
       const weight = typeof l === 'string' ? 1 : l.weight;
-      const mode = typeof l === 'string' ? 'fold' : l.mode;
-      wfAddLoraRow('wz', path, weight, mode);
+      wfAddLoraRow('wz', path, weight);
     });
   }
   wfOnKindChange();
@@ -7292,8 +7286,7 @@ async function wzSave() {
   const loras = Array.from(document.querySelectorAll('#wz-loras [data-lora-row]')).map(row => {
     const path = row.querySelector('.wf-lora-file') ? row.querySelector('.wf-lora-file').value.trim() : '';
     const weight = row.querySelector('.wf-lora-weight') ? parseFloat(row.querySelector('.wf-lora-weight').value) : 1;
-    const mode = row.querySelector('.wf-lora-mode') ? row.querySelector('.wf-lora-mode').value : 'fold';
-    return { path, weight: isNaN(weight) ? 1 : weight, mode };
+    return { path, weight: isNaN(weight) ? 1 : weight };
   }).filter(l => l.path);
   const numOrAuto = (val) => (val === '' || val === 'auto' || val === '自动' || val == null) ? undefined : (isNaN(Number(val)) ? val : Number(val));
   const defaults = {}, engine = {};

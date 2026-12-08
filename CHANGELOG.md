@@ -26,10 +26,15 @@
 
 - `POST /api/batch/submit` 新增 `append`（默认 true）：有活动批次时把新任务 push 到当前批次未完成数组末尾，不再返回 409；单 GPU 串行语义与素材预校验保持不变
 - 批量执行器支持 image / video 混合串行；人物替换归为 video 子类型（`video_submode=swap`），走专用 worker 且队列类型显示为视频；提交前素材校验覆盖 overrides 中的 ref_image、first_frame、last_frame、role_image、guide_video、extra_ref_images 等字段
+- LoRA 组合不再写模式字段：工作流 / 方案保存为 `路径:权重`，可无限行叠加（添加按钮与文本框都不限数量）；旧配置里已有的 mode 仍可读取，不破坏历史方案
 
 ### Fixed
 
 - 一次生成 N 张时不再自动递增固定种子：每张都沿用用户填的同一个 seed，避免锁定的画面效果被改变；填 -1 时仍由引擎逐张随机
+
+### Removed
+
+- 所有 LoRA 选项中的「叠加方式」下拉栏（默认叠加 / 分支增强 / 参考控制），前端不再展示也不再写入该字段
 
 ---
 
