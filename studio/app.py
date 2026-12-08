@@ -5257,6 +5257,7 @@ class BatchJobReq(BaseModel):
 class BatchSubmitReq(BaseModel):
     jobs: list[BatchJobReq]
     on_error: str = "continue"       # continue | stop
+    append: bool = True              # 有活动批次时追加到队尾，而不是返回 409
 
 
 def _batch_job_kind(job: BatchJobReq) -> str:
@@ -5357,11 +5358,6 @@ def api_batch_submit(req: BatchSubmitReq, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="任务列表不能为空")
     if len(req.jobs) > 100:
         raise HTTPException(status_code=400, detail="单次最多 100 个任务")
-    if TASKS.running or TASKS.pending or (TASKS.batch_state and TASKS.batch_state.get("status") == "running"):
-        raise HTTPException(status_code=409, detail="当前有批次正在执行，请等待完成或先停止")
-    batch_id = datetime.datetime.now().strftime("B%m%d_%H%M%S") + f"_{os.getpid() % 1000:03d}"
-    items: list[dict[str, Any]] = []
-    pending: deque[dict[str, Any]] = deque()
     # 提交前统一校验素材：汇总全部缺失项，一次性返回，避免排队后才发现缺文件
     material_errors: list[str] = []
     for i, job in enumerate(req.jobs):
@@ -5373,40 +5369,74 @@ def api_batch_submit(req: BatchSubmitReq, request: Request) -> dict[str, Any]:
     for i, job in enumerate(req.jobs):
         if not (job.prompt or "").strip():
             raise HTTPException(status_code=400, detail=f"第 {i + 1} 个任务缺少提示词")
-        kind = _batch_job_kind(job)
-        payload: dict[str, Any] = {
-            "workflow": job.workflow, "prompt": job.prompt, "kind": kind,
-            "refs": job.refs, "overrides": dict(job.overrides or {}),
-        }
-        # 显式参数展开到顶层（overrides 优先级最高）
-        for k, v in (job.overrides or {}).items():
-            payload[k] = v
-        entry = {
-            "id": TASKS._new_job_id(), "index": i + 1,
-            "label": job.label or f"任务 {i + 1}", "kind": kind,
-            "source": source,
-            "status": "waiting", "payload": payload,
-            "params": {
-                "workflow": job.workflow, "seconds": (job.overrides or {}).get("seconds", 5),
-                "size": (job.overrides or {}).get("size", ""), "steps": (job.overrides or {}).get("steps", ""),
-                "seed": (job.overrides or {}).get("seed", ""),
-                "refs": job.refs, "prompt": job.prompt,
-            },
-        }
-        items.append(entry)
-        pending.append({"id": entry["id"], "index": i + 1, "label": entry["label"],
-                        "kind": kind, "payload": payload, "cancelled": False})
-    state = {
-        "batch_id": batch_id, "status": "running", "on_error": req.on_error,
-        "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "finished_at": "", "items": items,
-    }
-    with TASKS._batch_lock:
-        TASKS.batch_state = state
-        TASKS.pending = pending
-        TASKS._save_batch_state()
+
+    # 锁内判断是否有活动批次，并在同一临界区构造/追加任务，避免与 worker 完成时的 pump 竞争
+    with TASKS.lock:
+        with TASKS._batch_lock:
+            cur = TASKS.batch_state
+            active = bool(TASKS.running or TASKS.pending or (cur and cur.get("status") == "running"))
+            if active and not req.append:
+                raise HTTPException(
+                    status_code=409,
+                    detail="当前有批次正在执行，请等待完成或先停止；如需追加排队请设置 append=true",
+                )
+
+            target = cur if active else None
+            base_idx = max([int(it.get("index", 0) or 0) for it in target.get("items", [])] or [0]) if target else 0
+            batch_id = str(target.get("batch_id") or "") if target else (
+                datetime.datetime.now().strftime("B%m%d_%H%M%S") + f"_{os.getpid() % 1000:03d}"
+            )
+            items: list[dict[str, Any]] = []
+            pending: deque[dict[str, Any]] = deque()
+            for offset, job in enumerate(req.jobs, 1):
+                kind = _batch_job_kind(job)
+                payload: dict[str, Any] = {
+                    "workflow": job.workflow, "prompt": job.prompt, "kind": kind,
+                    "refs": job.refs, "overrides": dict(job.overrides or {}),
+                }
+                # 显式参数展开到顶层（overrides 优先级最高）
+                for k, v in (job.overrides or {}).items():
+                    payload[k] = v
+                index = base_idx + offset
+                entry = {
+                    "id": TASKS._new_job_id(), "index": index,
+                    "label": job.label or f"任务 {index}", "kind": kind,
+                    "source": source,
+                    "status": "waiting", "payload": payload,
+                    "params": {
+                        "workflow": job.workflow, "seconds": (job.overrides or {}).get("seconds", 5),
+                        "size": (job.overrides or {}).get("size", ""), "steps": (job.overrides or {}).get("steps", ""),
+                        "seed": (job.overrides or {}).get("seed", ""),
+                        "refs": job.refs, "prompt": job.prompt,
+                    },
+                }
+                items.append(entry)
+                pending.append({"id": entry["id"], "index": index, "label": entry["label"],
+                                "kind": kind, "payload": payload, "cancelled": False})
+
+            if target is not None:
+                # 运行中追加：直接 push 到当前批次未完成数组末尾，保持单 GPU 串行
+                target.setdefault("items", []).extend(items)
+                TASKS.pending.extend(pending)
+                TASKS._save_batch_state()
+                appended = True
+            else:
+                state = {
+                    "batch_id": batch_id, "status": "running", "on_error": req.on_error,
+                    "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "finished_at": "", "items": items,
+                }
+                TASKS.batch_state = state
+                TASKS.pending = pending
+                TASKS._save_batch_state()
+                appended = False
+
+    # 空闲时启动；已在运行中会直接返回，由当前 worker 结束后 pump 新加入的任务
     TASKS._pump_batch()
-    return {"ok": True, "batch_id": batch_id, "total": len(items)}
+    return {
+        "ok": True, "batch_id": batch_id, "total": len(items), "appended": appended,
+        "note": "已追加到当前队列末尾" if appended else "新批次已创建",
+    }
 
 
 @app.get("/api/batch/status")

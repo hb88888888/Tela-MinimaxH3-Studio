@@ -1814,6 +1814,13 @@
           </div>
         </details>
 
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;">
+          <span class="label-sm">一次生成</span>
+          <input type="number" id="img-batch-count" value="1" min="1" max="20" style="width:70px;" />
+          <span style="font-size:12.5px;font-weight:600;">张</span>
+          <span style="font-size:11.5px;color:var(--muted);">同一设置排队执行；队列运行中也能继续追加</span>
+        </div>
+
         <button class="btn btn-primary btn-cta" id="img-submit-btn" onclick="submitImage()">🎨 生成超清大图</button>
       </div>
 
@@ -2257,7 +2264,7 @@
           <div id="queue-empty" class="hidden" style="padding:48px 20px;text-align:center;color:var(--muted);">
             <div style="font-size:36px;margin-bottom:8px;">📋</div>
             <div style="font-size:14px;font-weight:600;">当前没有任务队列</div>
-            <div style="font-size:12px;margin-top:6px;">通过 MCP 客户端说「批量生成」或在中台提交批量任务后，这里会显示进度</div>
+            <div style="font-size:12px;margin-top:6px;">在生图页设置「一次生成 N 张」，或通过 MCP 客户端说「批量生成」，任务会在这里逐条排队显示</div>
           </div>
           <div id="queue-list"></div>
         </div>
@@ -4326,22 +4333,20 @@ async function submitImageEdit() {
   const refs = [mainList[0].path, ...(STATE.multiTrays['img-edit-ref'] || []).map(x => x.path)];
   let aspect = STATE.imgEditAspect;
   if (aspect === 'follow') aspect = (await detectEditAspect(mainList[0].url)) || '9:16';
+  const base = {
+    workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('image') || {}).workflow || '',
+    checkpoint: ckpt,
+    lora: document.getElementById('img-lora').value || 'none',
+    prompt: prompt,
+    aspect: aspect,
+    megapixels: document.getElementById('img-mp').value,
+    ref_images: refs,
+    steps: parseInt(document.getElementById('img-steps').value || '0', 10),
+    seed: parseInt(document.getElementById('img-seed').value || '-1', 10),
+    extra_args: document.getElementById('img-extra-args').value || ''
+  };
   try {
-    await api('/api/generate/image', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('image') || {}).workflow || '',
-        checkpoint: ckpt,
-        lora: document.getElementById('img-lora').value || 'none',
-        prompt,
-        aspect,
-        megapixels: document.getElementById('img-mp').value,
-        ref_images: refs,
-        steps: parseInt(document.getElementById('img-steps').value || '0', 10),
-        seed: parseInt(document.getElementById('img-seed').value || '-1', 10),
-        extra_args: document.getElementById('img-extra-args').value || ''
-      })
-    });
+    await submitImageQueue(base, '图像编辑');
     pollTaskNow();
   } catch (e) { alert(e.message); }
 }
@@ -5672,6 +5677,40 @@ async function submitSwap() {
   } catch (e) { alert(e.message); }
 }
 
+function imageBatchCount() {
+  const el = document.getElementById('img-batch-count');
+  const n = parseInt(el && el.value, 10);
+  return Math.max(1, Math.min(20, Number.isFinite(n) ? n : 1));
+}
+
+// 把当前生图配置复制 N 份提交到串行队列；运行中提交会自动追加到未完成队列末尾
+async function submitImageQueue(base, labelPrefix) {
+  const n = imageBatchCount();
+  const jobs = [];
+  const baseSeed = Number(base.seed ?? -1);
+  for (let i = 1; i <= n; i++) {
+    const overrides = Object.assign({}, base);
+    // 固定种子时按张递增，避免 N 张完全一样；-1 交给引擎每次随机
+    if (Number.isFinite(baseSeed) && baseSeed >= 0) overrides.seed = baseSeed + i - 1;
+    jobs.push({
+      label: `${labelPrefix} ${i}/${n}`,
+      workflow: base.workflow || '',
+      kind: 'image',
+      prompt: base.prompt,
+      refs: base.ref_images || [],
+      overrides: overrides
+    });
+  }
+  const r = await api('/api/batch/submit', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jobs: jobs, on_error: 'continue', append: true })
+  });
+  if (r && r.ok === false) throw new Error(r.message || '提交失败');
+  if (typeof perfToast === 'function') {
+    perfToast(r && r.appended ? `已追加 ${n} 张到队列末尾` : `已加入 ${n} 张到队列`, false);
+  }
+}
+
 async function submitImage() {
   if (STATE.imageSubmode === 'edit') return submitImageEdit();
   const ckpt = document.getElementById('img-ckpt').value;
@@ -5679,22 +5718,20 @@ async function submitImage() {
   const prompt = document.getElementById('img-prompt').value.trim();
   if (!prompt) return alert('请填写画面描述');
   const refs = STATE.multiTrays['img-multi'].map(x => x.path);
+  const base = {
+    workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('image') || {}).workflow || '',
+    checkpoint: ckpt,
+    lora: document.getElementById('img-lora').value || 'none',
+    prompt: prompt,
+    aspect: STATE.imgAspect,
+    megapixels: document.getElementById('img-mp').value,
+    ref_images: refs,
+    steps: parseInt(document.getElementById('img-steps').value || '0', 10),
+    seed: parseInt(document.getElementById('img-seed').value || '-1', 10),
+    extra_args: document.getElementById('img-extra-args').value || ''
+  };
   try {
-    await api('/api/generate/image', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('image') || {}).workflow || '',
-        checkpoint: ckpt,
-        lora: document.getElementById('img-lora').value || 'none',
-        prompt,
-        aspect: STATE.imgAspect,
-        megapixels: document.getElementById('img-mp').value,
-        ref_images: refs,
-        steps: parseInt(document.getElementById('img-steps').value || '0', 10),
-        seed: parseInt(document.getElementById('img-seed').value || '-1', 10),
-        extra_args: document.getElementById('img-extra-args').value || ''
-      })
-    });
+    await submitImageQueue(base, '超清生图');
     pollTaskNow();
   } catch (e) { alert(e.message); }
 }
