@@ -1400,8 +1400,8 @@
   }
   #img-box-gen.v2-image .v2-prompt::placeholder { color:var(--v2-faint); }
   #img-box-gen.v2-image .v2-prompt:focus { border-color:var(--v2-accent); background:var(--v2-surface); }
-  /* 容器行只负责「套用生图模板」按钮；弹窗内的列表项用 .v2-tpl-item，避免选择器冲突导致按钮被挤成竖排 */
-  #img-box-gen.v2-image .v2-tpl-bar { display:flex; align-items:center; margin-top:12px; }
+  /* 容器行只负责「套用生图模板」按钮，与弹窗内容样式彻底分离，避免按钮被挤成竖排 */
+  #img-box-gen.v2-image .v2-tpl-bar { display:flex; align-items:center; margin-top:12px; padding:0 14px; }
   #img-box-gen.v2-image .v2-anchor { position:relative; display:inline-flex; }
   #img-box-gen.v2-image .v2-mini {
     height:30px; padding:0 11px; border-radius:7px; border:1px solid var(--v2-line);
@@ -1433,9 +1433,17 @@
   #img-box-gen.v2-image .v2-auto-tag { font-size:9px; color:var(--v2-accent); background:var(--v2-accent-soft); border-radius:4px; padding:1px 5px; margin-left:7px; }
   #img-box-gen.v2-image .v2-tpl-desc { color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
   #img-box-gen.v2-image .v2-tpl-foot { color:var(--v2-faint); font-size:10px; padding:7px 6px 2px; border-top:1px solid var(--v2-line-soft); margin-top:6px; }
+  /* 套用生图模板：沿用原生图页三个提示词标签的胶囊样式 */
+  #img-box-gen.v2-image .v2-tpl-chips { display:flex; flex-wrap:wrap; gap:8px; }
+  #img-box-gen.v2-image .v2-tpl-chip {
+    height:30px; padding:0 12px; border-radius:999px; border:1px solid var(--v2-line);
+    background:var(--v2-surface); color:var(--v2-text); cursor:pointer; font:inherit; font-size:11.5px;
+    white-space:nowrap; transition:all 180ms ease-out;
+  }
+  #img-box-gen.v2-image .v2-tpl-chip:hover { color:var(--v2-accent); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
   #img-box-gen.v2-image .v2-toolbar {
     /* 取消负外边距：与上方提示词框左右对齐，避免两侧多出无内容的空白条 */
-    position:relative; z-index:20; margin:14px 0 0; padding:12px 0 0;
+    position:relative; z-index:20; margin:14px 0 0; padding:12px 14px 0;
     min-height:66px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
     border-top:1px solid var(--v2-line); border-radius:0;
     background:transparent;
@@ -1472,8 +1480,8 @@
   #img-box-gen.v2-image .v2-model-row:hover { background:var(--v2-surface-3); }
   #img-box-gen.v2-image .v2-model-row.sel { background:var(--v2-surface-3); box-shadow:inset 0 0 0 1px var(--v2-surface-4); }
   #img-box-gen.v2-image .v2-model-ico { width:34px; height:34px; border-radius:9px; background:var(--v2-surface-4); display:grid; place-items:center; font-size:14px; }
-  #img-box-gen.v2-image .v2-model-name { font-size:12.5px; font-weight:500; }
-  #img-box-gen.v2-image .v2-model-sub { color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
+  #img-box-gen.v2-image .v2-model-name { display:block; font-size:12.5px; font-weight:500; }
+  #img-box-gen.v2-image .v2-model-sub { display:block; color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
   #img-box-gen.v2-image .v2-set-pop { width:400px; max-width:calc(100vw - 48px); max-height:70vh; overflow-y:auto; }
   #img-box-gen.v2-image .v2-group { margin-bottom:14px; }
   #img-box-gen.v2-image .v2-group h4 { margin:0 0 8px; font-size:12px; font-weight:600; }
@@ -1486,6 +1494,9 @@
   }
   #img-box-gen.v2-image .v2-ratio-cell:hover { color:var(--v2-text); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
   #img-box-gen.v2-image .v2-ratio-cell.sel { border-style:solid; border-color:var(--v2-surface-4); background:var(--v2-surface-3); color:var(--v2-text); }
+  /* 「自动」固定在比例网格第一格，用主色描边 + 填充区别于普通比例 */
+  #img-box-gen.v2-image .v2-ratio-cell.auto { border-style:solid; border-color:var(--v2-accent); background:var(--v2-accent-soft); color:var(--v2-accent); font-weight:600; }
+  #img-box-gen.v2-image .v2-ratio-cell.auto.sel { background:var(--v2-accent); color:#fff; border-color:var(--v2-accent); }
   #img-box-gen.v2-image .v2-ratio-cell svg { width:17px; height:17px; opacity:.8; }
   #img-box-gen.v2-image .v2-grid-3 { grid-template-columns:repeat(3,1fr); }
   #img-box-gen.v2-image .v2-grid-4 { grid-template-columns:repeat(4,1fr); }
@@ -1511,6 +1522,7 @@
     background:var(--v2-surface-2); color:var(--v2-muted); cursor:pointer; font:inherit; font-size:11.5px;
   }
   #img-box-gen.v2-image .v2-seg.active { color:var(--v2-accent); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
+  #img-box-gen.v2-image .v2-model-select { width:100%; height:34px; border:1px solid var(--v2-line); border-radius:8px; background:var(--v2-surface); color:var(--v2-text); padding:0 8px; font:inherit; font-size:11.5px; outline:none; }
   #img-box-gen.v2-image .v2-drawer input[type=number] { background:var(--v2-bg); color:var(--v2-text); border-color:var(--v2-line); }
   #img-box-gen.v2-image .v2-note { color:var(--v2-faint); font-size:10.5px; margin:8px 0 0; }
   /* 任务队列悬浮窗：复用当前队列 .q-row 单项布局，做紧凑缩放 */
@@ -1849,9 +1861,8 @@
           <span class="v2-anchor">
             <button type="button" class="v2-mini" id="v2TplBtn">套用生图模板</button>
             <div class="v2-pop v2-tpl-pop" id="v2TplPop" role="dialog" aria-label="套用生图模板">
-              <div class="v2-tpl-head"><b>套用生图模板</b><span>方案库 · 生图</span></div>
-              <div id="v2TplList"></div>
-              <div class="v2-tpl-foot">列表项 = 方案库「生图」类型已配置的方案名称，有几个显示几个；第一条固定为自动推荐。</div>
+              <div class="v2-tpl-head"><b>套用生图模板</b><span>常用提示词</span></div>
+              <div class="v2-tpl-chips" id="v2TplList"></div>
             </div>
           </span>
         </div>
@@ -1859,7 +1870,7 @@
         <!-- 底部工具栏：模型 / (比例+画质清晰度+数量) / 高级设置 / 队列 / 生成 -->
         <div class="v2-toolbar">
           <button type="button" class="v2-tool" id="v2ModelTool">
-            <span class="mono">◇</span><span id="v2ModelLabel">自动匹配最佳生图模型</span><span class="v2-chev">⌄</span>
+            <span class="mono">◇</span><span id="v2ModelLabel">自动推荐方案（默认）</span><span class="v2-chev">⌄</span>
           </button>
           <button type="button" class="v2-tool" id="v2SetTool">
             <span class="mono" id="v2RatioLabel">9:16</span>
@@ -1882,7 +1893,6 @@
             <div class="v2-group" data-group="ratio">
               <h4>比例</h4>
               <div class="v2-ratio-grid" id="v2RatioGrid"></div>
-              <div class="v2-more-note v2-hidden" id="v2RatioNote">以上为中台已支持的不常用比例；5:4 等其它比例引擎尚未提供对应尺寸，暂不开放。</div>
             </div>
             <div class="v2-group" data-group="quality">
               <h4>画质清晰度</h4>
@@ -1920,6 +1930,10 @@
             </div>
             <div id="v2SeedFixedWrap" class="v2-hidden">
               <input type="number" id="v2FixedSeed" value="1489" aria-label="固定种子数值" />
+            </div>
+            <div class="v2-group" style="margin-top:14px;">
+              <h4>生图模型</h4>
+              <select id="v2ModelSelect" class="v2-model-select" aria-label="生图模型"></select>
             </div>
             <p class="v2-note">随机种子：每次由引擎随机；固定种子：N 张全部沿用同一 seed，方便锁定满意效果后挑选。</p>
           </div>
@@ -6948,8 +6962,9 @@ async function wfReload() {
     const r = await fetch('/api/workflows'); WF_DATA = await r.json();
     await wfFillDatalists();
     wfRenderManageList(); wfRefreshSelects(); wfRenderCards(); wfRenderLibrary();
-    // 生图 v2 的「套用生图模板」列表依赖方案库数据，异步加载完成后刷新
-    if (typeof window.renderV2TplList === 'function') window.renderV2TplList();
+    // 生图 v2 的方案库下拉依赖方案库数据，异步加载完成后刷新
+    if (typeof window.renderV2SchemeList === 'function') window.renderV2SchemeList();
+    if (typeof window.syncV2SchemeLabel === 'function') window.syncV2SchemeLabel();
     return WF_DATA;
   } catch (e) { return WF_DATA; }
 }
@@ -7581,72 +7596,94 @@ function initImageGenV2() {
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
 
-  // ---- 模板弹窗：固定第一条自动推荐 + 方案库「生图」类型已配置方案名 ----
-  // WF_DATA 是脚本作用域内的 let（不是 window 属性），且由 wfReload() 异步填充：
-  // 这里直接读 WF_DATA，并暴露刷新函数供 wfReload 完成后再次调用。
-  const RING = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/></svg>';
+  // ---- 模板弹窗：恢复原生图页的三个快捷提示词标签，点击后替换提示词框全文 ----
+  const V2_QUICK_PROMPTS = [
+    { label: '古风侠女全身底图', prompt: '全身照，一位清冷气质的东方古风仙侠少女正面站在烟雨江南庭院中，身穿月白色真丝刺绣广袖汉服长裙，黑色长发配白玉簪，柔和自然晨光，35mm电影镜头真实肤质' },
+    { label: '多图人物 + 服装合拍', prompt: '让 <Picture 1> 中的人物与 <Picture 2> 中的人物并肩站立，身穿 <Picture 3> 的服饰，电影级自然光影合照' },
+    { label: '杂志级高级棚拍', prompt: '中近景哈苏人像棚拍，身穿黑色丝绒礼服的东方女性，温暖窗边光影，真实细腻毛孔肤质' }
+  ];
   const renderV2TplList = () => {
     const tplList = document.getElementById('v2TplList');
     if (!tplList) return;
-    const wfs = (WF_DATA && WF_DATA.workflows) || {};
-    const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) === 'image');
-    let html = '<div class="v2-tpl-item sel" data-wf=""><span class="v2-tpl-ico">' + RING + '</span>'
-      + '<span><span class="v2-tpl-name">自动推荐<span class="v2-auto-tag">默认</span></span>'
-      + '<span class="v2-tpl-desc">固定默认项，未配置方案也能直接开跑</span></span></div>';
-    names.forEach(n => {
-      const w = wfs[n];
-      html += '<div class="v2-tpl-item" data-wf="' + esc(n) + '"><span class="v2-tpl-ico">' + RING + '</span>'
-        + '<span><span class="v2-tpl-name">' + esc(w.label || n) + '</span>'
-        + '<span class="v2-tpl-desc">方案库 · 生图</span></span></div>';
-    });
-    tplList.innerHTML = html;
-    qa('#v2TplList .v2-tpl-item').forEach(row => {
-      row.addEventListener('click', () => {
-        qa('#v2TplList .v2-tpl-item').forEach(r => r.classList.remove('sel'));
-        row.classList.add('sel');
+    tplList.innerHTML = V2_QUICK_PROMPTS.map((t, i) =>
+      '<button type="button" class="v2-tpl-chip" data-i="' + i + '">' + esc(t.label) + '</button>'
+    ).join('');
+    qa('#v2TplList .v2-tpl-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const t = V2_QUICK_PROMPTS[parseInt(chip.dataset.i, 10)];
+        if (!t) return;
+        if (typeof setVal === 'function') setVal('img-prompt', t.prompt);
+        const prompt = document.getElementById('img-prompt');
+        if (prompt) prompt.dispatchEvent(new Event('input', { bubbles: true }));
         closeAll();
-        if (typeof wfSelectCard === 'function') wfSelectCard('image', row.dataset.wf || '');
       });
     });
   };
   window.renderV2TplList = renderV2TplList;
   renderV2TplList();
 
-  // ---- 模型下拉：来自真实 img-ckpt 选项 ----
-  const ckptSel = document.getElementById('img-ckpt');
-  const modelPop = document.getElementById('v2ModelPop');
-  const modelLabel = document.getElementById('v2ModelLabel');
-  const syncModelLabel = () => {
-    if (!ckptSel || !modelLabel) return;
-    const opt = ckptSel.options[ckptSel.selectedIndex];
-    modelLabel.textContent = opt ? opt.text.replace(/^[^\x20]+\s/, '') : '自动匹配最佳生图模型';
+  // ---- 方案库下拉：默认自动推荐 + 方案库「生图」类型已配置方案（不再是模型列表） ----
+  const schemePop = document.getElementById('v2ModelPop');
+  const schemeLabel = document.getElementById('v2ModelLabel');
+  const schemeSel = document.getElementById('wf-select-image');
+  const syncSchemeLabel = () => {
+    if (!schemeLabel || !schemeSel) return;
+    const n = schemeSel.value;
+    if (!n) { schemeLabel.textContent = '自动推荐方案（默认）'; return; }
+    const w = (WF_DATA && WF_DATA.workflows && WF_DATA.workflows[n]) || null;
+    schemeLabel.textContent = w ? (w.label || n) : n;
   };
-  if (ckptSel && modelPop) {
-    const render = () => {
-      modelPop.innerHTML = Array.from(ckptSel.options).map(opt =>
-        '<div class="v2-model-row' + (opt.selected ? ' sel' : '') + '" data-v="' + esc(opt.value) + '">'
-        + '<span class="v2-model-ico">◇</span><span><span class="v2-model-name">' + esc(opt.text) + '</span></span></div>'
-      ).join('');
-      modelPop.querySelectorAll('.v2-model-row').forEach(row => {
-        row.addEventListener('click', () => {
-          ckptSel.value = row.dataset.v;
-          ckptSel.dispatchEvent(new Event('change', { bubbles: true }));
-          syncModelLabel();
-          closeAll();
-        });
-      });
-    };
-    render();
-    ckptSel.addEventListener('change', () => {
-      syncModelLabel();
-      Array.from(modelPop.querySelectorAll('.v2-model-row')).forEach(r => r.classList.toggle('sel', r.dataset.v === ckptSel.value));
+  const renderV2SchemeList = () => {
+    if (!schemePop) return;
+    const wfs = (WF_DATA && WF_DATA.workflows) || {};
+    const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) === 'image');
+    const current = schemeSel ? schemeSel.value : '';
+    let html = '<div class="v2-model-row' + (!current ? ' sel' : '') + '" data-v="">'
+      + '<span class="v2-model-ico">◇</span><span><span class="v2-model-name">自动推荐方案（默认）</span>'
+      + '<span class="v2-model-sub">由引擎按画面自动选择，无需指定</span></span></div>';
+    names.forEach(n => {
+      const w = wfs[n];
+      html += '<div class="v2-model-row' + (current === n ? ' sel' : '') + '" data-v="' + esc(n) + '">'
+        + '<span class="v2-model-ico">🧩</span><span><span class="v2-model-name">' + esc(w.label || n) + '</span>'
+        + '<span class="v2-model-sub">方案库 · 生图</span></span></div>';
     });
+    schemePop.innerHTML = html;
+    schemePop.querySelectorAll('.v2-model-row').forEach(row => {
+      row.addEventListener('click', () => {
+        if (typeof wfSelectCard === 'function') wfSelectCard('image', row.dataset.v || '');
+        schemePop.querySelectorAll('.v2-model-row').forEach(r => r.classList.toggle('sel', r === row));
+        syncSchemeLabel();
+        closeAll();
+      });
+    });
+  };
+  window.renderV2SchemeList = renderV2SchemeList;
+  window.syncV2SchemeLabel = syncSchemeLabel;
+  renderV2SchemeList();
+  syncSchemeLabel();
+
+  // ---- 生图模型：从工具栏移入高级设置抽屉，仍写回真实 img-ckpt ----
+  const ckptSel = document.getElementById('img-ckpt');
+  const modelSelect = document.getElementById('v2ModelSelect');
+  const fillModelSelect = () => {
+    if (!ckptSel || !modelSelect) return;
+    const cur = ckptSel.value;
+    modelSelect.innerHTML = Array.from(ckptSel.options).map(opt =>
+      '<option value="' + esc(opt.value) + '"' + (opt.value === cur ? ' selected' : '') + '>' + esc(opt.text) + '</option>'
+    ).join('');
+  };
+  fillModelSelect();
+  if (modelSelect && ckptSel) {
+    modelSelect.addEventListener('change', () => {
+      ckptSel.value = modelSelect.value;
+      ckptSel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    ckptSel.addEventListener('change', () => { modelSelect.value = ckptSel.value; });
     // 模型由 populateSelects 异步填充，首次渲染后再补一次
     if (typeof MutationObserver !== 'undefined' && window.MutationObserver) {
-      new MutationObserver(() => { if (modelPop.children.length !== ckptSel.options.length) render(); })
+      new MutationObserver(() => { if (modelSelect.options.length !== ckptSel.options.length) fillModelSelect(); })
         .observe(ckptSel, { childList: true });
     }
-    syncModelLabel();
   }
 
   // ---- 比例网格：与后端 IMAGE_SIZE_MAP 支持项一致 ----
@@ -7665,7 +7702,7 @@ function initImageGenV2() {
     '更多':'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     '收起':'<path d="M6 14l6-6 6 6"/>'
   };
-  const RATIO_COMMON = ['1:1','16:9','9:16','3:4','4:3','3:2','2:3','自动'];
+  const RATIO_COMMON = ['自动','1:1','16:9','9:16','3:4','4:3','3:2','2:3'];
   const RATIO_EXTRA = ['21:9']; // IMAGE_SIZE_MAP 中唯一非常用比例（5:4/2:1 引擎无对应尺寸）
   const ratioLabel = document.getElementById('v2RatioLabel');
   let ratioExpanded = false;
@@ -7678,7 +7715,7 @@ function initImageGenV2() {
       const isMore = (v === '更多' || v === '收起');
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'v2-ratio-cell' + (isMore ? ' more' : '') + (!isMore && v === cur ? ' sel' : '');
+      b.className = 'v2-ratio-cell' + (isMore ? ' more' : '') + (v === '自动' ? ' auto' : '') + (!isMore && v === cur ? ' sel' : '');
       b.dataset.value = v;
       b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.6 2">'
         + (RATIO_ICON[v] || RATIO_ICON['1:1']) + '</svg><span>' + v + '</span>';
@@ -7687,8 +7724,6 @@ function initImageGenV2() {
           // 展开「更多」会重建比例网格；阻止冒泡，避免悬浮窗被全局点击处理器关闭
           if (ev && ev.stopPropagation) ev.stopPropagation();
           ratioExpanded = !ratioExpanded;
-          const note = document.getElementById('v2RatioNote');
-          if (note) note.classList.toggle('v2-hidden', !ratioExpanded);
           renderRatios();
         } else {
           const aspect = (v === '自动') ? '9:16' : v;
@@ -7844,12 +7879,11 @@ function syncImageGenV2Labels() {
     batchLabel.textContent = n + '张';
     box.querySelectorAll('#v2SetPop [data-count]').forEach(b => b.classList.toggle('sel', parseInt(b.dataset.count, 10) === n));
   }
+  // 工具栏首列显示方案库方案，不是模型；模型选择已移入高级设置抽屉
+  if (typeof window.syncV2SchemeLabel === 'function') window.syncV2SchemeLabel();
   const ckptSel = document.getElementById('img-ckpt');
-  const modelLabel = document.getElementById('v2ModelLabel');
-  if (ckptSel && modelLabel) {
-    const opt = ckptSel.options[ckptSel.selectedIndex];
-    modelLabel.textContent = opt ? opt.text.replace(/^[^\x20]+\s/, '') : '自动匹配最佳生图模型';
-  }
+  const modelSelect = document.getElementById('v2ModelSelect');
+  if (ckptSel && modelSelect) modelSelect.value = ckptSel.value;
   const seedInput = document.getElementById('img-seed');
   if (seedInput) {
     const fixed = parseInt(seedInput.value, 10) >= 0;
