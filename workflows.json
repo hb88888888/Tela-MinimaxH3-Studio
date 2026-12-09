@@ -54,7 +54,7 @@
       "checkpoint": "minimax_h3_image_pruned_int8_convrot.safetensors",
       "loras": [],
       "defaults": {
-        "steps": 6
+        "steps": 0
       },
       "engine": {}
     }

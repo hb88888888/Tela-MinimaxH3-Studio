@@ -52,7 +52,13 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   /* 隐藏窗口主体滚动条但保留滚动能力（鼠标滚轮/触控板/键盘均可用） */
-  html, body { scrollbar-width: none; -ms-overflow-style: none; }
+  /* 浏览器 --app 窗口无法锁定最小尺寸：给页面设最小宽高，窗口拖到更小时
+     内容不再塌缩错乱，而是保持最小尺寸并允许滚动。与 Electron 客户端的
+     minWidth/minHeight（1024×680）保持一致。 */
+  html, body {
+    scrollbar-width: none; -ms-overflow-style: none;
+    min-width: 1024px; min-height: 680px;
+  }
   html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
   /* 所有内部可滚动容器同样隐藏滚动条，不影响滚动 */
   *::-webkit-scrollbar { width: 0; height: 0; }
@@ -347,13 +353,18 @@
     max-width: none;
     width: auto;
     margin: 0 0 0 var(--sidebar-width);
-    padding: 20px 20px 36px;
+    /* 四边留白统一为 20px，去掉原先底部 36px 造成上下不对称 */
+    padding: 20px;
   }
   .studio-grid {
     display: grid;
     grid-template-columns: 440px minmax(0, 1fr);
     gap: 20px;
-    align-items: start;
+    align-items: stretch; /* 左右两列顶部与底部对齐 */
+    /* 高度绑定视口：顶栏 56px + 上下 padding 各 20px；内容在当前窗口内自适应，
+       不再因固定内容高度撑出纵向滚动条，也不在大屏底部留大片空白 */
+    height: calc(100vh - var(--topbar-h) - 40px);
+    min-height: 520px;
   }
   /* 视频与多参页：左侧操作栏翻倍，右侧预览栏撑满到屏幕右缘 */
   .studio-grid.wide-video { grid-template-columns: 880px minmax(0, 1fr); }
@@ -413,8 +424,9 @@
   /* 提示词输入框：默认高度在原有基础上翻倍，底部留出内边距避免末行贴边被裁 */
   textarea { resize: vertical; min-height: 168px; line-height: 1.55; }
   textarea.prompt-input { min-height: 200px; }
-  /* 生图提示词框默认最小高度 */
-  #img-prompt { min-height: 160px; }
+  /* 生图提示词框：不设硬下限，随窗口收缩；内容超出时在框内滚动，
+     保证底部生成按钮栏始终固定在卡片内、不被顶下去 */
+  #img-prompt { min-height: 0; }
 
   /* ---- 提示词富文本编辑区 ----
      标签是真实 DOM 原子（contenteditable=false），光标/框选/删除全部由浏览器原生处理，
@@ -433,19 +445,8 @@
     letter-spacing: normal; font-weight: inherit;
     white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
   }
-  /* 图像编辑模式的提示词偏短：默认高度缩短，仍可向下拖拽拉高 */
+  /* 图像编辑模式的提示词偏短：使用固定高度，不提供拖拽调整 */
   #img-edit-prompt { min-height: 120px; max-height: 72vh; }
-  /* 图像编辑提示词底部拖拽手柄：按住上下拖动即可改高度 */
-  .prompt-resize-grip {
-    position: relative; z-index: 3; height: 16px; margin-top: -2px;
-    display: flex; align-items: center; justify-content: center;
-    cursor: ns-resize; user-select: none; touch-action: none;
-  }
-  .prompt-resize-grip span {
-    display: block; width: 38px; height: 4px; border-radius: 3px;
-    background: var(--border); transition: background .12s;
-  }
-  .prompt-resize-grip:hover span { background: var(--primary); }
   /* @ 提及素材弹层 */
   .mention-popup {
     position: absolute; z-index: 40; left: 0; top: 0;
@@ -865,8 +866,23 @@
     .settings-nav { flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); }
   }
 
-  /* Right Side: Task Banner & Stage */
-  .right-stack { display: flex; flex-direction: column; gap: 16px; }
+  /* 左右两列均为纵向栈：顶部对齐 + 底部对齐（卡片自适应撑满）
+     min-height:0 让 flex 子项可被压缩到视口内，内容超出时在卡片内部滚动，
+     不再把整页撑出滚动条 */
+  .left-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+  /* 生图/编辑页：卡片本体不滚动；高度链一路传给 v2 工具台。只有提示词框吸收剩余空间并在自身内部滚动，
+     底部工具栏（生成按钮）用 flex:0 0 auto 钉在卡片底部，窗口缩放时永远可见、可点。 */
+  .left-stack > .card { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  .left-stack > .card > #panel-image { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #panel-image > .seg-row { flex: 0 0 auto; }
+  /* 覆盖 .v2-image 基类的 min-height:372px：允许工具台收缩进卡片，避免撑出卡片滚动条、顶掉生成按钮 */
+  #img-box-gen.v2-image { flex: 1 1 auto; min-height: 0; }
+  #img-box-edit.v2-image { flex: 1 1 auto; min-height: 0; }
+  .right-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+  /* 右列作品卡撑满，使底部与左列画廊卡齐平；展示区 flex 撑满且高度恒定 */
+  .right-stack .work-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .right-stack .stage-wrap { flex: 1 1 auto; display: flex; min-height: 0; }
+  .right-stack .stage { flex: 1 1 auto; min-height: 0; }
   /* ---- 任务队列：科技感整齐列表 ---- */
   .q-row { display:flex; align-items:center; gap:12px; padding:11px 12px; border:1px solid var(--border); border-radius:10px; background:var(--subtle); margin-bottom:8px; cursor:pointer; transition:border-color .15s, background .15s; }
   .q-row:hover { border-color:var(--primary); background:var(--primary-soft); }
@@ -1014,7 +1030,8 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   .stage {
-    min-height: 390px;
+    /* 高度由 flex 撑满右列：内容切换不再顶动框高，且随视口自适应。
+       不再设固定 min-height，否则小窗口（720p）会把右列撑出滚动条 */
     background: var(--subtle);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -1068,7 +1085,7 @@
   .gen-hud-lines { color: #e2e8f0; }
   .gen-hud-lines:empty::after { content: "正在连接生成进程…"; color: #64748b; }
   .stage img, .stage video.single-vid {
-    max-width: 100%; max-height: 520px; border-radius: 10px; object-fit: contain;
+    max-width: 100%; max-height: 100%; border-radius: 10px; object-fit: contain;
     box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
   }
   .compare-wrap {
@@ -1078,7 +1095,7 @@
     background: var(--card); border: 1px solid var(--border);
     border-radius: 10px; padding: 10px; text-align: center;
   }
-  .compare-card video { width: 100%; max-height: 440px; border-radius: 7px; background: #000; }
+  .compare-card video { width: 100%; max-height: 400px; border-radius: 7px; background: #000; }
 
   /* Closable Full Debug Console */
   .console-pre {
@@ -1122,7 +1139,7 @@
     background: var(--primary-soft); color: var(--primary); border: 1px solid var(--border);
     white-space: nowrap; flex-shrink: 0;
   }
-  .work-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .work-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
   .icon-tag {
     border: 1px solid var(--border); background: var(--card); color: var(--text);
     min-width: 30px; height: 28px; border-radius: 7px; font-size: 13px; font-weight: 600;
@@ -1163,11 +1180,24 @@
     display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 12px;
   }
   .zoom-media img, .zoom-media video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
-  /* 右上角浮动操作按钮 */
+  /* 滚轮放大 + 拖拽平移（作品详情 / 成品展示区通用） */
+  .zp-host { cursor: grab; touch-action: none; }
+  .zp-host.zp-drag { cursor: grabbing; }
+  .zp-host .zp-target { transform-origin: center center; will-change: transform; }
+  .zp-tip { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); z-index:5;
+    font-size:11px; color:var(--muted); background:rgba(11,13,18,.72); padding:4px 10px;
+    border-radius:20px; pointer-events:none; }
+  /* 右上角浮动操作按钮：默认隐藏，悬浮作品区域后显示 */
   .zoom-media-actions {
     position: absolute; top: 12px; right: 12px; z-index: 4;
     display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
     padding: 5px; border-radius: 9px; background: rgba(11,13,18,.86);
+    opacity: 0; pointer-events: none; transform: translateY(-4px);
+    transition: opacity .15s ease, transform .15s ease;
+  }
+  .zoom-media-wrap:hover .zoom-media-actions,
+  .zoom-media-actions:focus-within {
+    opacity: 1; pointer-events: auto; transform: none;
   }
   /* 左右切换作品按钮 */
   .zoom-nav {
@@ -1378,7 +1408,7 @@
 
   /* ============ 文生图 v2 工具台：作用域仅在 #img-box-gen，对齐审核原型 ============
      所有颜色映射到全局主题变量，亮色 / 暗色随 body.theme-dark 自动切换。 */
-  #img-box-gen.v2-image {
+  .v2-image {
     --v2-bg:var(--subtle); --v2-surface:var(--card); --v2-surface-2:var(--subtle); --v2-surface-3:var(--subtle);
     --v2-surface-4:var(--border-hover); --v2-line:var(--border); --v2-line-soft:var(--border);
     --v2-text:var(--text); --v2-muted:var(--muted); --v2-faint:var(--muted);
@@ -1390,165 +1420,223 @@
     border-radius:16px; background:var(--v2-bg); color:var(--v2-text);
     box-shadow:var(--shadow); overflow:visible;
   }
-  body.theme-dark #img-box-gen.v2-image { --v2-primary-bg:var(--v2-text); --v2-primary-fg:var(--bg); }
-  #img-box-gen.v2-image * { box-sizing:border-box; }
-  #img-box-gen.v2-image .v2-prompt {
-    width:100%; flex:1 1 auto; min-height:180px; max-height:none; resize:none;
+  body.theme-dark .v2-image { --v2-primary-bg:var(--v2-text); --v2-primary-fg:var(--bg); }
+  .v2-image * { box-sizing:border-box; }
+  .v2-image .v2-prompt {
+    /* 提示词框是唯一吸收剩余高度、且内容超长时在自身内部滚动的区域；min-height:0 允许随窗口收缩 */
+    width:100%; flex:1 1 auto; min-height:0; max-height:none; resize:none; overflow-y:auto;
     border:1px solid var(--v2-line); border-radius:10px;
     background:var(--v2-input-bg); color:var(--v2-text); padding:14px 16px;
     font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:16px; line-height:1.9;
     letter-spacing:.01em; outline:none; caret-color:var(--v2-accent);
     transition:border-color 180ms ease-out, background 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-prompt::placeholder { color:var(--v2-faint); }
-  #img-box-gen.v2-image .v2-prompt:focus { border-color:var(--v2-accent); background:var(--v2-surface); }
+  .v2-image .v2-prompt::placeholder { color:var(--v2-faint); }
+  .v2-image .v2-prompt:focus { border-color:var(--v2-accent); background:var(--v2-surface); }
   /* 容器行只负责「套用生图模板」按钮，与弹窗内容样式彻底分离，避免按钮被挤成竖排 */
-  #img-box-gen.v2-image .v2-tpl-bar { display:flex; align-items:center; margin-top:12px; padding:0 14px; }
-  #img-box-gen.v2-image .v2-anchor { position:relative; display:inline-flex; }
-  #img-box-gen.v2-image .v2-mini {
+  .v2-image .v2-tpl-bar { display:flex; align-items:center; margin-top:12px; padding:0 14px; }
+  .v2-image .v2-anchor { position:relative; display:inline-flex; }
+  .v2-image .v2-mini {
     height:30px; padding:0 11px; border-radius:7px; border:1px solid var(--v2-line);
     background:var(--v2-surface); color:var(--v2-muted); cursor:pointer; font:inherit; font-size:11.5px;
     white-space:nowrap; flex:0 0 auto; transition:all 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-mini:hover { color:var(--v2-text); border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
-  #img-box-gen.v2-image .v2-pop {
+  .v2-image .v2-mini:hover { color:var(--v2-text); border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
+  .v2-image .v2-pop {
     position:absolute; top:auto; bottom:calc(100% + 10px); right:auto; z-index:42; display:none;
     background:var(--v2-surface); border:1px solid var(--v2-line);
     border-radius:14px; box-shadow:var(--shadow); padding:10px;
     animation:v2PopIn 260ms cubic-bezier(.16,1,.3,1) both;
   }
-  #img-box-gen.v2-image .v2-pop.open { display:block; }
+  .v2-image .v2-pop.open { display:block; }
   @keyframes v2PopIn { from{opacity:0;transform:translateY(10px) scale(.985);} to{opacity:1;transform:none;} }
-  #img-box-gen.v2-image .v2-tpl-pop { left:0; width:340px; }
-  #img-box-gen.v2-image .v2-tpl-head { display:flex; align-items:center; justify-content:space-between; padding:2px 6px 8px; }
-  #img-box-gen.v2-image .v2-tpl-head b { font-size:12px; font-weight:600; }
-  #img-box-gen.v2-image .v2-tpl-head span { color:var(--v2-faint); font-size:10px; }
-  #img-box-gen.v2-image .v2-tpl-item {
+  .v2-image .v2-tpl-pop { left:0; width:340px; }
+  .v2-image .v2-tpl-head { display:flex; align-items:center; justify-content:space-between; padding:2px 6px 8px; }
+  .v2-image .v2-tpl-head b { font-size:12px; font-weight:600; }
+  .v2-image .v2-tpl-head span { color:var(--v2-faint); font-size:10px; }
+  .v2-image .v2-tpl-item {
     display:grid; grid-template-columns:34px 1fr; align-items:center; gap:10px;
     min-height:56px; padding:7px 9px; border-radius:9px; cursor:pointer; transition:background 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-tpl-item:hover { background:var(--v2-surface-3); }
-  #img-box-gen.v2-image .v2-tpl-item.sel { background:var(--v2-surface-3); box-shadow:inset 0 0 0 1px var(--v2-surface-4); }
-  #img-box-gen.v2-image .v2-tpl-ico { width:34px; height:34px; border-radius:9px; background:var(--v2-surface-4); display:grid; place-items:center; }
-  #img-box-gen.v2-image .v2-tpl-ico svg { width:19px; height:19px; }
-  #img-box-gen.v2-image .v2-tpl-name { font-size:12.5px; font-weight:500; }
-  #img-box-gen.v2-image .v2-auto-tag { font-size:9px; color:var(--v2-accent); background:var(--v2-accent-soft); border-radius:4px; padding:1px 5px; margin-left:7px; }
-  #img-box-gen.v2-image .v2-tpl-desc { color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
-  #img-box-gen.v2-image .v2-tpl-foot { color:var(--v2-faint); font-size:10px; padding:7px 6px 2px; border-top:1px solid var(--v2-line-soft); margin-top:6px; }
+  .v2-image .v2-tpl-item:hover { background:var(--v2-surface-3); }
+  .v2-image .v2-tpl-item.sel { background:var(--v2-surface-3); box-shadow:inset 0 0 0 1px var(--v2-surface-4); }
+  .v2-image .v2-tpl-ico { width:34px; height:34px; border-radius:9px; background:var(--v2-surface-4); display:grid; place-items:center; }
+  .v2-image .v2-tpl-ico svg { width:19px; height:19px; }
+  .v2-image .v2-tpl-name { font-size:12.5px; font-weight:500; }
+  .v2-image .v2-auto-tag { font-size:9px; color:var(--v2-accent); background:var(--v2-accent-soft); border-radius:4px; padding:1px 5px; margin-left:7px; }
+  .v2-image .v2-tpl-desc { color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
+  .v2-image .v2-tpl-foot { color:var(--v2-faint); font-size:10px; padding:7px 6px 2px; border-top:1px solid var(--v2-line-soft); margin-top:6px; }
   /* 套用生图模板：沿用原生图页三个提示词标签的胶囊样式 */
-  #img-box-gen.v2-image .v2-tpl-chips { display:flex; flex-wrap:wrap; gap:8px; }
-  #img-box-gen.v2-image .v2-tpl-chip {
+  .v2-image .v2-tpl-chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .v2-image .v2-tpl-chip {
     height:30px; padding:0 12px; border-radius:999px; border:1px solid var(--v2-line);
     background:var(--v2-surface); color:var(--v2-text); cursor:pointer; font:inherit; font-size:11.5px;
     white-space:nowrap; transition:all 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-tpl-chip:hover { color:var(--v2-accent); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
-  #img-box-gen.v2-image .v2-toolbar {
+  .v2-image .v2-tpl-chip:hover { color:var(--v2-accent); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
+  .v2-image .v2-toolbar {
     /* 取消负外边距：与上方提示词框左右对齐，避免两侧多出无内容的空白条 */
     position:relative; z-index:20; margin:14px 0 0; padding:12px 14px 0;
-    min-height:66px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    min-height:66px; flex:0 0 auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
     border-top:1px solid var(--v2-line); border-radius:0;
     background:transparent;
   }
-  #img-box-gen.v2-image .v2-tool {
+  .v2-image .v2-tool {
     height:36px; padding:0 11px; display:inline-flex; align-items:center; gap:7px;
     border:1px solid var(--v2-line); border-radius:9px; background:var(--v2-surface);
     color:var(--v2-text); cursor:pointer; font:inherit; font-size:12px; white-space:nowrap;
     transition:all 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-tool:hover { border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
-  #img-box-gen.v2-image .v2-tool .mono { font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:11px; }
+  .v2-image .v2-tool:hover { border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
+  .v2-image .v2-tool .mono { font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:11px; }
   /* 方案选择按钮：固定宽度 + 过长文字省略号 */
-  #img-box-gen.v2-image #v2ModelTool { width:150px; flex:0 0 150px; overflow:hidden; }
-  #img-box-gen.v2-image #v2ModelLabel { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #img-box-gen.v2-image #v2ModelTool .mono, #img-box-gen.v2-image #v2ModelTool .v2-chev { flex:0 0 auto; }
-  #img-box-gen.v2-image .v2-chev { color:var(--v2-faint); font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px; }
-  #img-box-gen.v2-image .v2-icon {
+  .v2-image #v2ModelTool, .v2-image .v2-model-tool { width:150px; flex:0 0 150px; overflow:hidden; justify-content:flex-start; }
+  .v2-image #v2ModelLabel, .v2-image .v2-model-label { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+  .v2-image #v2ModelTool .mono, .v2-image #v2ModelTool .v2-chev, .v2-image .v2-model-tool .mono, .v2-image .v2-model-tool .v2-chev { flex:0 0 auto; }
+  /* 工具栏方案按钮内的图标：机器人 emoji 或 MiniMax logo 统一尺寸，左对齐 */
+  .v2-image #v2ModelIco, .v2-image .v2-model-ico-btn { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; font-size:14px; overflow:hidden; border-radius:5px; flex:0 0 18px; }
+  .v2-image #v2ModelIco img, .v2-image .v2-model-ico-btn img { width:18px; height:18px; object-fit:cover; display:block; border-radius:5px; }
+  .v2-image .v2-chev { color:var(--v2-faint); font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px; }
+  .v2-image .v2-icon {
     width:38px; height:36px; display:grid; place-items:center;
     border:1px solid var(--v2-line); border-radius:9px; background:var(--v2-surface);
     color:var(--v2-muted); cursor:pointer; transition:all 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-icon:hover { color:var(--v2-text); border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
-  #img-box-gen.v2-image .v2-icon svg { width:17px; height:17px; }
-  #img-box-gen.v2-image .v2-primary {
+  .v2-image .v2-icon:hover { color:var(--v2-text); border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
+  .v2-image .v2-icon svg { width:17px; height:17px; }
+  .v2-image .v2-primary {
     margin-left:auto; height:38px; padding:0 16px; display:inline-flex; align-items:center; gap:7px;
     border:0; border-radius:9px; background:var(--v2-primary-bg); color:var(--v2-primary-fg); cursor:pointer;
     font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap;
     transition:opacity 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-primary:hover { opacity:.88; }
-  #img-box-gen.v2-image .v2-primary svg { width:16px; height:16px; fill:currentColor; }
-  #img-box-gen.v2-image .v2-model-pop { width:520px; max-width:calc(100vw - 48px); }
-  #img-box-gen.v2-image .v2-model-row {
+  .v2-image .v2-primary:hover { opacity:.88; }
+  .v2-image .v2-primary svg { width:16px; height:16px; fill:currentColor; }
+  .v2-image .v2-model-pop { width:520px; max-width:calc(100vw - 48px); }
+  .v2-image .v2-model-row {
     display:grid; grid-template-columns:34px 1fr; align-items:center; gap:10px;
     min-height:46px; padding:6px 10px; border-radius:9px; cursor:pointer; transition:background 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-model-row:hover { background:var(--v2-surface-3); }
-  #img-box-gen.v2-image .v2-model-row.sel { background:var(--v2-surface-3); box-shadow:inset 0 0 0 1px var(--v2-surface-4); }
-  #img-box-gen.v2-image .v2-model-ico { width:34px; height:34px; border-radius:9px; background:var(--v2-surface-4); display:grid; place-items:center; font-size:14px; overflow:hidden; }
-  #img-box-gen.v2-image .v2-model-ico img { width:100%; height:100%; object-fit:cover; display:block; }
-  #img-box-gen.v2-image .v2-model-name { display:block; font-size:12.5px; font-weight:500; }
-  #img-box-gen.v2-image .v2-model-sub { display:block; color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
-  #img-box-gen.v2-image .v2-set-pop { width:400px; max-width:calc(100vw - 48px); max-height:70vh; overflow-y:auto; }
-  #img-box-gen.v2-image .v2-group { margin-bottom:14px; }
-  #img-box-gen.v2-image .v2-group h4 { margin:0 0 8px; font-size:12px; font-weight:600; }
-  #img-box-gen.v2-image .v2-ratio-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:7px; }
-  #img-box-gen.v2-image .v2-ratio-cell {
+  .v2-image .v2-model-row:hover { background:var(--v2-surface-3); }
+  .v2-image .v2-model-row.sel { background:var(--v2-surface-3); box-shadow:inset 0 0 0 1px var(--v2-surface-4); }
+  .v2-image .v2-model-ico { width:34px; height:34px; border-radius:9px; background:var(--v2-surface-4); display:grid; place-items:center; font-size:14px; overflow:hidden; }
+  .v2-image .v2-model-ico img { width:100%; height:100%; object-fit:cover; display:block; }
+  .v2-image .v2-model-name { display:block; font-size:12.5px; font-weight:500; }
+  .v2-image .v2-model-sub { display:block; color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
+  .v2-image .v2-set-pop { width:400px; max-width:calc(100vw - 48px); max-height:70vh; overflow-y:auto; }
+  .v2-image .v2-group { margin-bottom:14px; }
+  .v2-image .v2-group h4 { margin:0 0 8px; font-size:12px; font-weight:600; }
+  .v2-image .v2-ratio-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:7px; }
+  .v2-image .v2-ratio-cell {
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
     height:62px; border:1px dashed var(--v2-surface-4); border-radius:8px;
     background:var(--v2-surface); color:var(--v2-muted); cursor:pointer; font:inherit; font-size:11px;
     transition:all 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-ratio-cell:hover { color:var(--v2-text); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
-  #img-box-gen.v2-image .v2-ratio-cell.sel { border-style:solid; border-color:var(--v2-surface-4); background:var(--v2-surface-3); color:var(--v2-text); }
-  /* 「自动」固定在比例网格第一格，用主色描边 + 填充区别于普通比例 */
-  #img-box-gen.v2-image .v2-ratio-cell.auto { border-style:solid; border-color:var(--v2-accent); background:var(--v2-accent-soft); color:var(--v2-accent); font-weight:600; }
-  #img-box-gen.v2-image .v2-ratio-cell.auto.sel { background:var(--v2-accent); color:#fff; border-color:var(--v2-accent); }
-  #img-box-gen.v2-image .v2-ratio-cell svg { width:17px; height:17px; opacity:.8; }
-  #img-box-gen.v2-image .v2-grid-3 { grid-template-columns:repeat(3,1fr); }
-  #img-box-gen.v2-image .v2-grid-4 { grid-template-columns:repeat(4,1fr); }
-  #img-box-gen.v2-image .v2-opt {
+  .v2-image .v2-ratio-cell:hover { color:var(--v2-text); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
+  /* 选中态：实心高亮边框 + 主色淡填充 + 加亮文字，明显区别于未选 */
+  .v2-image .v2-ratio-cell.sel {
+    border-style:solid; border-color:var(--v2-accent); border-width:2px;
+    background:var(--v2-accent-soft); color:var(--v2-accent); font-weight:600;
+  }
+  /* 「自动」与其他比例样式完全一致，不再特殊强调 */
+  .v2-image .v2-ratio-cell.auto { font-weight:inherit; }
+  .v2-image .v2-ratio-cell svg { width:17px; height:17px; opacity:.8; }
+  .v2-image .v2-grid-3 { grid-template-columns:repeat(3,1fr); }
+  .v2-image .v2-grid-4 { grid-template-columns:repeat(4,1fr); }
+  .v2-image .v2-opt {
     height:38px; border:1px solid var(--v2-line); border-radius:8px; background:var(--v2-surface);
     color:var(--v2-muted); cursor:pointer; font:inherit; font-size:12px; transition:all 180ms ease-out;
   }
-  #img-box-gen.v2-image .v2-opt:hover { color:var(--v2-text); border-color:var(--v2-surface-4); }
-  #img-box-gen.v2-image .v2-opt.sel { color:var(--v2-text); background:var(--v2-surface-3); border-color:var(--v2-surface-4); }
-  #img-box-gen.v2-image .v2-dim { color:var(--v2-faint); font-size:10px; margin-left:1px; }
-  #img-box-gen.v2-image .v2-more-note { color:var(--v2-faint); font-size:10px; margin:8px 2px 0; }
-  #img-box-gen.v2-image .v2-drawer {
+  .v2-image .v2-opt:hover { color:var(--v2-text); border-color:var(--v2-accent); }
+  /* 画质 / 数量选中态：实心高亮边框 + 主色淡填充 + 加亮文字 */
+  .v2-image .v2-opt.sel {
+    color:var(--v2-accent); background:var(--v2-accent-soft);
+    border-color:var(--v2-accent); border-width:2px; font-weight:600;
+  }
+  .v2-image .v2-dim { color:var(--v2-faint); font-size:10px; margin-left:1px; }
+  .v2-image .v2-more-note { color:var(--v2-faint); font-size:10px; margin:8px 2px 0; }
+  .v2-image .v2-drawer {
     position:absolute; top:auto; bottom:calc(100% + 10px); left:0; right:auto; z-index:45; display:none;
     width:400px; max-width:calc(100vw - 48px); padding:16px;
     background:var(--v2-surface); border:1px solid var(--v2-line); border-radius:14px;
     box-shadow:var(--shadow); animation:v2PopIn 260ms cubic-bezier(.16,1,.3,1) both;
   }
-  #img-box-gen.v2-image .v2-drawer.open { display:block; }
-  #img-box-gen.v2-image .v2-drawer h4 { margin:0 0 12px; font-size:13px; }
-  #img-box-gen.v2-image .v2-seg-row { display:flex; gap:8px; margin-bottom:10px; }
-  #img-box-gen.v2-image .v2-seg {
+  .v2-image .v2-drawer.open { display:block; }
+  .v2-image .v2-drawer h4 { margin:0 0 12px; font-size:13px; }
+  .v2-image .v2-seg-row { display:flex; gap:8px; margin-bottom:10px; }
+  .v2-image .v2-seg {
     flex:1; height:34px; border:1px solid var(--v2-line); border-radius:7px;
     background:var(--v2-surface-2); color:var(--v2-muted); cursor:pointer; font:inherit; font-size:11.5px;
   }
-  #img-box-gen.v2-image .v2-seg.active { color:var(--v2-accent); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
-  #img-box-gen.v2-image .v2-model-select { width:100%; height:34px; border:1px solid var(--v2-line); border-radius:8px; background:var(--v2-surface); color:var(--v2-text); padding:0 8px; font:inherit; font-size:11.5px; outline:none; }
-  #img-box-gen.v2-image .v2-drawer input[type=number] { background:var(--v2-bg); color:var(--v2-text); border-color:var(--v2-line); }
-  #img-box-gen.v2-image .v2-note { color:var(--v2-faint); font-size:10.5px; margin:8px 0 0; }
+  .v2-image .v2-seg.active { color:var(--v2-accent); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
+  .v2-image .v2-model-select { width:100%; height:34px; border:1px solid var(--v2-line); border-radius:8px; background:var(--v2-surface); color:var(--v2-text); padding:0 8px; font:inherit; font-size:11.5px; outline:none; }
+  .v2-image .v2-drawer input[type=number] { background:var(--v2-bg); color:var(--v2-text); border-color:var(--v2-line); }
+  .v2-image .v2-note { color:var(--v2-faint); font-size:10.5px; margin:8px 0 0; }
   /* 任务队列悬浮窗：复用当前队列 .q-row 单项布局，做紧凑缩放 */
-  #img-box-gen.v2-image .v2-queue-pop { width:440px; max-width:calc(100vw - 48px); max-height:60vh; overflow-y:auto; padding:10px; }
-  #img-box-gen.v2-image .v2-queue-head { display:flex; align-items:center; gap:8px; padding:2px 4px 9px; border-bottom:1px solid var(--v2-line); margin-bottom:8px; }
-  #img-box-gen.v2-image .v2-queue-head b { font-size:12px; font-weight:600; }
-  #img-box-gen.v2-image .v2-queue-head .v2-qcount { color:var(--v2-faint); font-size:10.5px; }
-  #img-box-gen.v2-image .v2-queue-head .v2-qall { margin-left:auto; border:1px solid var(--v2-line); background:var(--v2-surface); color:var(--v2-muted); border-radius:6px; padding:3px 8px; font:inherit; font-size:10.5px; cursor:pointer; white-space:nowrap; }
-  #img-box-gen.v2-image .v2-queue-head .v2-qall:hover { color:var(--v2-accent); border-color:var(--v2-accent); }
-  #img-box-gen.v2-image .v2-queue-pop .q-row { padding:8px 9px; gap:9px; margin-bottom:6px; border-radius:8px; }
-  #img-box-gen.v2-image .v2-queue-pop .q-row:last-child { margin-bottom:0; }
-  #img-box-gen.v2-image .v2-queue-pop .q-idx { width:24px; height:24px; flex-basis:24px; font-size:10px; border-radius:6px; }
-  #img-box-gen.v2-image .v2-queue-pop .q-name { font-size:12px; }
-  #img-box-gen.v2-image .v2-queue-pop .q-meta { font-size:10px; margin-top:2px; }
-  #img-box-gen.v2-image .v2-queue-pop .q-ctrl-row { margin-top:6px; gap:7px; }
-  #img-box-gen.v2-image .v2-queue-pop .q-bar { height:3px; }
-  #img-box-gen.v2-image .v2-queue-pop .q-btn-ico { padding:3px 7px; font-size:10px; border-radius:6px; }
-  #img-box-gen.v2-image .v2-queue-empty { color:var(--v2-faint); font-size:11.5px; text-align:center; padding:22px 8px; line-height:1.7; }
-  #img-box-gen .v2-hidden { display:none !important; }
+  .v2-image .v2-queue-pop { width:440px; max-width:calc(100vw - 48px); max-height:60vh; overflow-y:auto; padding:10px; }
+  .v2-image .v2-queue-head { display:flex; align-items:center; gap:8px; padding:2px 4px 9px; border-bottom:1px solid var(--v2-line); margin-bottom:8px; }
+  .v2-image .v2-queue-head b { font-size:12px; font-weight:600; }
+  .v2-image .v2-queue-head .v2-qcount { color:var(--v2-faint); font-size:10.5px; }
+  .v2-image .v2-queue-head .v2-qall { margin-left:auto; border:1px solid var(--v2-line); background:var(--v2-surface); color:var(--v2-muted); border-radius:6px; padding:3px 8px; font:inherit; font-size:10.5px; cursor:pointer; white-space:nowrap; }
+  .v2-image .v2-queue-head .v2-qall:hover { color:var(--v2-accent); border-color:var(--v2-accent); }
+  .v2-image .v2-queue-pop .q-row { padding:8px 9px; gap:9px; margin-bottom:6px; border-radius:8px; }
+  .v2-image .v2-queue-pop .q-row:last-child { margin-bottom:0; }
+  .v2-image .v2-queue-pop .q-idx { width:24px; height:24px; flex-basis:24px; font-size:10px; border-radius:6px; }
+  .v2-image .v2-queue-pop .q-name { font-size:12px; }
+  .v2-image .v2-queue-pop .q-meta { font-size:10px; margin-top:2px; }
+  .v2-image .v2-queue-pop .q-ctrl-row { margin-top:6px; gap:7px; }
+  .v2-image .v2-queue-pop .q-bar { height:3px; }
+  .v2-image .v2-queue-pop .q-btn-ico { padding:3px 7px; font-size:10px; border-radius:6px; }
+  .v2-image .v2-queue-empty { color:var(--v2-faint); font-size:11.5px; text-align:center; padding:22px 8px; line-height:1.7; }
+  .v2-image .v2-hidden { display:none !important; }
+  /* ===== 图像编辑 v2：素材托盘 / 提示词区（对齐审核原型，去掉步骤编号与模板按钮/说明条） ===== */
+  .v2-image.v2-edit {
+    min-height:0; gap:0;
+  }
+  .v2-image.v2-edit .ve2-assets { display:grid; grid-template-columns:max-content 1px minmax(0,1fr); gap:14px; padding:2px 14px 0 14px; }
+  .v2-image.v2-edit .ve2-divider { background:var(--v2-line); margin:2px 0; }
+  .v2-image.v2-edit .ve2-tray { min-width:0; }
+  /* 标题与限制文字分两排：统一左对齐，行距与上方间距一致 */
+  .v2-image.v2-edit .ve2-tray-label {
+    display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start;
+    gap:2px; margin:0 0 8px; font-size:11.5px; line-height:1.35; color:var(--v2-muted);
+  }
+  .v2-image.v2-edit .ve2-tray-label .must { color:#fb7185; font-weight:700; }
+  .v2-image.v2-edit .ve2-tray-label .limit { color:var(--amber); }
+  /* 素材卡沿用现有 .ref-item：在 v2 主题下去掉白底阴影、统一发丝边框 */
+  .v2-image.v2-edit .ref-item { background:var(--v2-surface); border-color:var(--v2-line); box-shadow:none; border-radius:8px; padding:4px; }
+  .v2-image.v2-edit .ref-item img, .v2-image.v2-edit .ref-item video { width:66px; height:66px; border-radius:6px; background:var(--v2-surface-3); }
+  .v2-image.v2-edit .ref-add-inner { width:66px; height:66px; }
+  /* 提示词：保留原编辑器功能（素材标签 / @ 提及），仅套用 v2 容器外观；弹性填满剩余高度 */
+  .v2-image.v2-edit .ve2-prompt-wrap { position:relative; margin-top:16px; flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  .v2-image.v2-edit #img-edit-prompt.prompt-input.prompt-edit {
+    width:100%; min-height:140px; max-height:none; height:auto; flex:1 1 auto; resize:none;
+    border:1px solid var(--v2-line); border-radius:10px; background:var(--v2-input-bg);
+    color:var(--v2-text); -webkit-text-fill-color:var(--v2-text); caret-color:var(--v2-accent);
+    padding:13px 15px 20px; font-size:12.5px; line-height:1.85; outline:none;
+    box-shadow:none; transition:border-color 180ms ease-out, background 180ms ease-out;
+  }
+  .v2-image.v2-edit #img-edit-prompt.prompt-input.prompt-edit:focus { border-color:var(--v2-accent); box-shadow:none; outline:none; }
+  .v2-image.v2-edit #img-edit-prompt.prompt-input.prompt-edit:empty::before { color:var(--v2-faint); }
+  .v2-image.v2-edit .mention-popup { background:var(--v2-surface); border-color:var(--v2-line); box-shadow:var(--shadow); }
+  /* 上传 / 素材标签在暗色主题下的颜色跟随全局 */
+  body.theme-dark .v2-image.v2-edit .ptok-img { color:#93c5fd; }
+  /* 素材卡悬浮预览：锚定在缩略图正上方并水平居中，显示完整原图（不裁剪、不跟随鼠标） */
+  #mediaHoverPreview {
+    position:fixed; z-index:100000; display:none; pointer-events:none;
+    width:220px; height:140px; padding:0; overflow:hidden;
+    background:rgba(14,17,22,.96); border:1px solid rgba(255,255,255,.16); border-radius:10px;
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  #mediaHoverPreview .mhp-img {
+    display:block; width:100%; height:100%;
+    object-fit:contain; background:rgba(10,12,16,.6);
+  }
+  @media (max-width:640px) {
+    .v2-image.v2-edit .ve2-assets { grid-template-columns:1fr; }
+    .v2-image.v2-edit .ve2-divider { height:1px; margin:4px 0; border-left:0; border-top:1px dashed var(--v2-line); }
+  }
 </style>
 </head>
 <body>
@@ -1643,6 +1731,8 @@
   <!-- VIEW A: STUDIO WORKBENCH (Swap / Image / Video)                       -->
   <!-- ===================================================================== -->
   <div class="studio-grid" id="workbenchView">
+   <!-- Left Stack: 调参数卡（单卡撑满左列，与右列对齐） -->
+   <div class="left-stack">
     <!-- Left Card: 3 Simple Steps -->
     <div class="card">
 
@@ -1877,7 +1967,7 @@
         <!-- 底部工具栏：模型 / (比例+画质清晰度+数量) / 高级设置 / 队列 / 生成 -->
         <div class="v2-toolbar">
           <button type="button" class="v2-tool" id="v2ModelTool">
-            <span class="mono">◇</span><span id="v2ModelLabel">自动推荐方案（默认）</span><span class="v2-chev">⌄</span>
+            <span class="mono" id="v2ModelIco">🤖</span><span id="v2ModelLabel">自动推荐方案（默认）</span>
           </button>
           <button type="button" class="v2-tool" id="v2SetTool">
             <span class="mono" id="v2RatioLabel">9:16</span>
@@ -1938,61 +2028,93 @@
             <div id="v2SeedFixedWrap" class="v2-hidden">
               <input type="number" id="v2FixedSeed" value="1489" aria-label="固定种子数值" />
             </div>
-            <div class="v2-group" style="margin-top:14px;">
-              <h4>生图模型</h4>
-              <select id="v2ModelSelect" class="v2-model-select" aria-label="生图模型"></select>
-            </div>
-            <p class="v2-note">随机种子：每次由引擎随机；固定种子：N 张全部沿用同一 seed，方便锁定满意效果后挑选。</p>
           </div>
         </div>
         </div><!-- /img-box-gen -->
 
-        <div id="img-box-edit" class="hidden">
-          <div class="step-block">
-            <div class="step-title"><span><span class="step-num">1</span>上传图像</span><span style="font-size:11.5px;color:var(--muted);">原图 + 参考图，最多 9 张</span></div>
-            <div class="tip-inline">🧩 <b>竖线左侧</b>是要编辑的原图，固定为「图片1」；<b>右侧</b>可追加人物 / 服装 / 场景参考图。点击缩略图即可把标签插入下方提示词。</div>
-            <div class="edit-trays-row">
-              <div class="edit-tray-col">
-                <div class="label-sm">原图（要编辑的图片）</div>
-                <div class="edit-tray-hint" style="color:var(--danger,#ef4444);">必填 1 张图片</div>
-                <input type="file" id="file-img-edit-main" accept="image/*" class="hidden" onchange="handleEditFilePicked(event,'img-edit-main')" />
-                <div class="ref-tray" id="tray-img-edit-main"></div>
-              </div>
-              <div class="edit-trays-divider"></div>
-              <div class="edit-tray-col">
-                <div class="label-sm">可选：参考图（人物 / 服装 / 场景）</div>
-                <div class="edit-tray-hint" style="color:#d97706;">最多 8 张 · 图片2 至图片9</div>
-                <input type="file" id="file-img-edit-ref" accept="image/*" multiple class="hidden" onchange="handleEditFilePicked(event,'img-edit-ref')" />
-                <div class="ref-tray" id="tray-img-edit-ref"></div>
-              </div>
+        <div id="img-box-edit" class="v2-image v2-edit hidden">
+          <!-- 素材：无步骤编号 / 无提示条，竖线左原图右参考图（沿用现有上传与标签功能） -->
+          <div class="ve2-assets">
+            <div class="ve2-tray">
+              <div class="ve2-tray-label">原图（要编辑的图片）<span class="must">必填 1 张</span></div>
+              <input type="file" id="file-img-edit-main" accept="image/*" class="hidden" onchange="handleEditFilePicked(event,'img-edit-main')" />
+              <div class="ref-tray" id="tray-img-edit-main"></div>
+            </div>
+            <div class="ve2-divider"></div>
+            <div class="ve2-tray">
+              <div class="ve2-tray-label">参考图（人物 / 服装 / 场景）<span class="limit">图片2–9 · 最多 8 张</span></div>
+              <input type="file" id="file-img-edit-ref" accept="image/*" multiple class="hidden" onchange="handleEditFilePicked(event,'img-edit-ref')" />
+              <div class="ref-tray" id="tray-img-edit-ref"></div>
             </div>
           </div>
 
-          <div class="step-block">
-            <div class="step-title"><span><span class="step-num">2</span>描述你想怎么改</span></div>
-            <div class="prompt-editor">
-              <div id="img-edit-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="用自然语言说清改什么、保留什么；输入 @ 可唤起素材列表，或点击上方图片插入标签" oninput="onEditPromptEdit()" onpaste="onEditPromptPaste(event)" onkeydown="onEditPromptKeydown(event)"></div>
-              <div class="prompt-resize-grip" title="按住拖动调整高度" onmousedown="startEditPromptResize(event)"><span></span></div>
-              <div id="edit-mention-popup" class="mention-popup hidden"></div>
-            </div>
-            <div class="chips">
-              <span class="chip" onclick="setEditPrompt('保留人物长相与姿势，仅更换背景与光线。')">👤 保留人物</span>
-              <span class="chip" onclick="setEditPrompt('保持构图与主体，把背景换成雨夜霓虹街头。')">🌃 换背景</span>
-              <span class="chip" onclick="setEditPrompt('保持人物与场景，把服装材质改为哑光黑色皮质。')">👗 换服装</span>
-              <span class="chip" onclick="setEditPrompt('保留画面内容，改为电影级逆光与柔和地面反光。')">💡 调光线</span>
-            </div>
+          <!-- 提示词：保留图片标签 / @ 提及编辑器，去掉步骤编号与模板按钮 -->
+          <div class="ve2-prompt-wrap">
+            <div id="img-edit-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="用自然语言说清改什么、保留什么；输入 @ 可唤起素材列表，或点击上方图片插入标签" oninput="onEditPromptEdit()" onpaste="onEditPromptPaste(event)" onkeydown="onEditPromptKeydown(event)"></div>
+            <div id="edit-mention-popup" class="mention-popup hidden"></div>
           </div>
 
-          <div class="step-block">
-            <div class="step-title"><span><span class="step-num">3</span>选择画面比例</span><span style="font-size:11px;color:var(--muted);">默认跟随原图</span></div>
-            <div class="ratio-picker" id="img-edit-ratio-picker">
-              <button type="button" class="ratio-tile ratio-follow active" data-aspect="follow" onclick="pickEditAspect('follow', this)"><span class="ratio-label" style="font-size:13px; margin-top:0; padding-top:0;">跟随原图</span></button>
-              <button type="button" class="ratio-tile" data-aspect="9:16" onclick="pickEditAspect('9:16', this)"><span class="ratio-frame" style="width:27px;height:48px;"></span><span class="ratio-label">9:16</span></button>
-              <button type="button" class="ratio-tile" data-aspect="3:4" onclick="pickEditAspect('3:4', this)"><span class="ratio-frame" style="width:31px;height:42px;"></span><span class="ratio-label">3:4</span></button>
-              <button type="button" class="ratio-tile" data-aspect="16:9" onclick="pickEditAspect('16:9', this)"><span class="ratio-frame" style="width:52px;height:29px;"></span><span class="ratio-label">16:9</span></button>
-              <button type="button" class="ratio-tile" data-aspect="1:1" onclick="pickEditAspect('1:1', this)"><span class="ratio-frame" style="width:38px;height:38px;"></span><span class="ratio-label">1:1</span></button>
+          <!-- 底部工具栏：与文生图 v2 同构（方案 / 参数 / 高级 / 队列 / 生成） -->
+          <div class="v2-toolbar" id="ve2Toolbar">
+            <button type="button" class="v2-tool v2-model-tool" id="ve2ModelTool">
+              <span class="mono v2-model-ico-btn" id="ve2ModelIco">🤖</span><span class="v2-model-label" id="ve2ModelLabel">自动推荐方案</span>
+            </button>
+            <button type="button" class="v2-tool" id="ve2SetTool">
+              <span class="mono" id="ve2RatioLabel">跟随原图</span>
+              <span class="mono" id="ve2QualityLabel">2K (4MP)</span>
+              <span class="mono" id="ve2BatchLabel">1张</span>
+              <span class="v2-chev">⌄</span>
+            </button>
+            <button type="button" class="v2-icon" id="ve2AdvTool" title="高级设置" aria-label="高级设置">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+            </button>
+            <button type="button" class="v2-icon" id="ve2QueueTool" title="任务队列" aria-label="任务队列">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+            </button>
+            <button type="button" class="v2-primary" id="ve2GenerateBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2 5 13.2h5.2L9.8 22 19 10.4h-5.3L13.4 2Z"/></svg><span>生成</span></button>
+
+            <div class="v2-pop v2-model-pop" id="ve2ModelPop" role="menu"></div>
+            <div class="v2-pop v2-set-pop" id="ve2SetPop" role="dialog" aria-label="编辑参数">
+              <div class="v2-group" data-group="ratio">
+                <h4>比例</h4>
+                <div class="v2-ratio-grid v2-grid-3" id="ve2RatioGrid"></div>
+              </div>
+              <div class="v2-group" data-group="quality">
+                <h4>画质清晰度</h4>
+                <div class="v2-ratio-grid v2-grid-3">
+                  <button type="button" class="v2-opt" data-mp="4mp">2K <span class="v2-dim">(4MP)</span></button>
+                  <button type="button" class="v2-opt" data-mp="8mp">4K <span class="v2-dim">(8MP)</span></button>
+                  <button type="button" class="v2-opt" data-mp="16mp">5K <span class="v2-dim">(16MP)</span></button>
+                </div>
+              </div>
+              <div class="v2-group" data-group="batch">
+                <h4>生成数量</h4>
+                <div class="v2-ratio-grid v2-grid-4">
+                  <button type="button" class="v2-opt" data-count="1">1张</button>
+                  <button type="button" class="v2-opt" data-count="2">2张</button>
+                  <button type="button" class="v2-opt" data-count="4">4张</button>
+                  <button type="button" class="v2-opt" data-count="8">8张</button>
+                </div>
+              </div>
             </div>
-            <p class="wf-note" style="margin-top:8px;">本地引擎为重绘式编辑：整图按描述重新生成，靠参考图引导保留内容，不支持局部涂抹。</p>
+            <div class="v2-pop v2-queue-pop" id="ve2QueuePop" role="dialog" aria-label="任务队列">
+              <div class="v2-queue-head">
+                <b>任务队列</b>
+                <span class="v2-qcount" id="ve2QueueCount"></span>
+                <button type="button" class="v2-qall" id="ve2QueueAll">查看全部 →</button>
+              </div>
+              <div id="ve2QueueMiniList"></div>
+            </div>
+            <div class="v2-drawer" id="ve2Drawer" role="dialog" aria-label="高级微调">
+              <h4>高级微调</h4>
+              <div class="v2-seg-row" role="group" aria-label="种子模式">
+                <button type="button" class="v2-seg active" data-seed="random">随机种子</button>
+                <button type="button" class="v2-seg" data-seed="fixed">固定种子</button>
+              </div>
+              <div id="ve2SeedFixedWrap" class="v2-hidden">
+                <input type="number" id="ve2FixedSeed" value="1489" aria-label="固定种子数值" />
+              </div>
+            </div>
           </div>
         </div><!-- /img-box-edit -->
 
@@ -2246,9 +2368,10 @@
         <button class="btn btn-primary btn-cta" onclick="submitVideo()">🎬 生成有声视频</button>
       </div>
 
-    </div>
+    </div><!-- /左参数卡 -->
+   </div><!-- /left-stack -->
 
-    <!-- Right Stack: 合并作品卡 + Gallery -->
+    <!-- Right Stack: 合并作品卡 -->
     <div class="right-stack">
       <!-- 合并卡：任务状态条 + 作品标题栏 -->
       <div class="card work-card" id="taskBanner">
@@ -2259,14 +2382,13 @@
             <span class="run-time-tag hidden" id="runTimeTag">— s</span>
           </div>
           <div class="work-actions hidden" id="stageActions">
-            <button class="btn btn-sm" id="toggleLogBtn" onclick="toggleLogPanel()">🖥️ 完整日志</button>
+            <button class="icon-tag" id="zoomStageBtn" onclick="openZoomModal()" title="查看作品详情">🔍 查看详情</button>
             <button class="icon-tag" id="copyStageBtn" onclick="copyStageLink()" title="复制作品链接">📋 复制</button>
             <button class="icon-tag" id="downloadStageBtn" onclick="downloadStage()" title="下载作品">💾 下载</button>
-            <button class="icon-tag" id="zoomStageBtn" onclick="openZoomModal()" title="放大查看">⛶ 放大</button>
+            <button class="icon-tag" id="openFolderBtn" onclick="openWorkInFolder()" title="在文件夹中显示">📂 文件夹</button>
             <button class="btn btn-danger btn-sm hidden" id="cancelTaskBtn" onclick="cancelCurrentTask()">⏹ 停止</button>
           </div>
         </div>
-        <div id="taskProgress" class="work-progress">在左侧按 1 → 2 → 3 步点击生成，结果会自动展示在下方</div>
 
         <div class="stage-wrap">
           <div class="stage" id="stageBox">
@@ -2295,15 +2417,6 @@
           <button class="btn btn-sm btn-green" id="syncPlayBtn" onclick="syncPlayBoth()">▶ 从头同步对比</button>
           <button class="btn btn-sm" id="syncPauseBtn" onclick="syncTogglePause()">⏯ 暂停/播放</button>
         </div>
-      </div>
-
-      <!-- Clean Gallery -->
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <span style="font-size:13.5px;font-weight:700;">🎞️ 最近生成的作品</span>
-          <button class="btn btn-sm" onclick="spinRefresh(this,'loadGallery')"><span class="refresh-spin">↻</span> 刷新</button>
-        </div>
-        <div class="gal-grid" id="galleryGrid"></div>
       </div>
     </div>
   </div>
@@ -2698,11 +2811,13 @@
       <div class="zoom-left">
         <div class="zoom-media-wrap">
           <div class="zoom-media" id="zoomMedia"></div>
+          <div class="zp-tip" id="zoomZpTip">滚轮放大 · 左键 / 中键按住拖拽 · 双击还原</div>
           <!-- 右上角浮动操作按钮（按用户截图移到展示区右上角） -->
           <div class="zoom-media-actions" id="zoomMediaActions">
             <button class="btn btn-sm" onclick="copyStageLink()">📋 复制</button>
             <button class="btn btn-sm btn-soft" onclick="downloadStage()">💾 下载</button>
             <button class="btn btn-sm" onclick="openStageRaw()">🔗 查看原图</button>
+            <button class="btn btn-sm btn-soft" onclick="openWorkInFolder()" title="在文件夹中显示">📂 打开文件夹</button>
           </div>
           <!-- 左右切换作品 -->
           <button class="zoom-nav zoom-nav-prev" onclick="zoomSwitchWork(-1)" title="上一个作品">‹</button>
@@ -2831,10 +2946,9 @@
             <div id="wz-loras"></div>
             <div id="wz-add-lora-row" style="margin:6px 0;"><button type="button" class="btn btn-sm" onclick="wzAddLora()">+ 添加 LoRA</button></div>
             <div class="wf-row" id="wz-seconds-row"><span>时长</span><input type="number" id="wz-seconds" value="5" /></div>
-            <div class="wf-row"><span>步数</span><input type="text" id="wz-steps" list="wz-steps-list" value="自动" placeholder="自动或数字" /><datalist id="wz-steps-list"><option value="自动"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="12"></option><option value="20"></option><option value="25"></option></datalist></div>
+            <div class="wf-row"><span>步数</span><input type="number" id="wz-steps" min="1" step="1" placeholder="输入数字，如 6" oninput="wzNumericGuard(this)" /></div>
             <div class="wf-row"><span>采样器</span><select id="wz-sampler"><option value="auto">自动（推荐）</option><option value="lcm">lcm</option><option value="euler">euler</option><option value="piflow">piflow</option><option value="res_multistep">res_multistep（ComfyUI 蒸馏 LoRA）</option><option value="er_sde">er_sde</option><option value="euler_ancestral">euler_ancestral</option><option value="dpmpp_2m">dpmpp_2m</option><option value="dpmpp_2m_sde">dpmpp_2m_sde</option><option value="dpmpp_3m_sde">dpmpp_3m_sde</option></select></div>
             <div class="wf-row"><span>VAE</span><select id="wz-image-vae"><option value="auto">自动</option></select></div>
-            <div class="wf-row"><span>CFG</span><input type="text" id="wz-cfg" value="自动" /></div>
             <div id="wz-msg" class="wf-note" style="margin-top:10px;"></div>
           </div>
         </div>
@@ -3046,7 +3160,8 @@
 .wz-modal-x{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--border);background:var(--subtle);color:var(--muted);font-size:19px;line-height:1;cursor:pointer;transition:background .15s,color .15s,border-color .15s;}
 .wz-modal-x:hover{background:var(--primary-soft);color:var(--primary);border-color:var(--primary);}
 #wz-loras:empty{display:none;}
-.wz-modal-body{padding:18px 20px;overflow-y:auto;flex:1;}
+.wz-modal-body{padding:12px 20px;overflow-y:auto;flex:1;}
+.wz-modal-body #wz-msg:empty{display:none;margin:0;}
 .wz-modal-body .wf-editor{border:0;background:transparent;padding:0;margin:0;box-shadow:none;}
 .wz-modal-body .wf-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
 .wz-modal-body .wf-row>span:first-child{width:104px;flex:none;font-size:12px;color:var(--muted);}
@@ -3182,8 +3297,7 @@ async function restoreUiState() {
     if (typeof setImageSubmode === 'function') setImageSubmode(st.imageSubmode || 'gen', true);
     if (st.imgEditAspect) {
       STATE.imgEditAspect = st.imgEditAspect;
-      const tile = document.querySelector(`#img-edit-ratio-picker .ratio-tile[data-aspect="${st.imgEditAspect}"]`);
-      if (tile) document.querySelectorAll('#img-edit-ratio-picker .ratio-tile').forEach(b => b.classList.toggle('active', b === tile));
+      if (typeof syncImageEditV2Labels === 'function') syncImageEditV2Labels();
     }
     // 先恢复三个子模式各自的提示词，再切换子模式（避免切换时把旧值覆盖过去）
     if (st.videoSubPrompts && typeof st.videoSubPrompts === 'object') {
@@ -3548,6 +3662,7 @@ function queueRender() {
   const d = QUEUE_STATE || {};
   // 生图页的队列悬浮窗与主队列页共用同一份状态，保持同步
   if (typeof window.renderV2QueueMini === 'function') window.renderV2QueueMini();
+  if (typeof window.renderImageEditV2Queue === 'function') window.renderImageEditV2Queue();
   const items = d.items || [];
   const list = document.getElementById('queue-list');
   const empty = document.getElementById('queue-empty');
@@ -4449,30 +4564,10 @@ function refreshEditPromptThumbs() {
   el.innerHTML = promptTextToHtml(text, 'img-edit-all');
   promptSetCaret(el, caret);
 }
-/* 编辑提示词：底部手柄拖拽调整高度（记忆到 UI 状态缓存） */
-function startEditPromptResize(ev) {
-  const el = document.getElementById('img-edit-prompt');
-  if (!el) return;
-  ev.preventDefault();
-  const startY = ev.clientY;
-  const startH = el.getBoundingClientRect().height;
-  const minH = 120, maxH = Math.max(240, window.innerHeight * 0.72);
-  el.style.resize = 'none'; // 拖拽期间禁用原生手柄，避免双重控制
-  function onMove(e) {
-    const h = Math.min(maxH, Math.max(minH, startH + (e.clientY - startY)));
-    el.style.height = h + 'px';
-  }
-  function onUp() {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
-    if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
-  }
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
-}
 function renderEditTray(trayKey) {
   const trayEl = document.getElementById('tray-' + trayKey);
   if (!trayEl) return;
+  if (typeof hideMediaHoverPreview === 'function') hideMediaHoverPreview();
   const list = STATE.multiTrays[trayKey] || [];
   const isMain = trayKey === 'img-edit-main';
   const max = isMain ? 1 : 8;
@@ -4480,7 +4575,7 @@ function renderEditTray(trayKey) {
   const cards = list.map((it, idx) => {
     const n = startN + idx;
     const tag = '图片' + n;
-    return '<div class="ref-item"><img src="' + esc(it.url) + '" onmousedown="event.preventDefault()" onclick="insertEditTag(\'&lt;Picture ' + n + '&gt;\')" title="点击插入「' + tag + '」" />'
+    return '<div class="ref-item"><img src="' + esc(it.url) + '" data-name="' + esc(it.name || '') + '" onmousedown="event.preventDefault()" onclick="insertEditTag(\'&lt;Picture ' + n + '&gt;\')" title="悬浮看完整原图 · 点击插入「' + tag + '」" />'
       + '<span class="ref-corner ref-corner-img">' + (isMain ? '原图' : '图片' + n) + '</span>'
       + '<button type="button" class="ref-del" title="移除" onclick="removeEditItem(\'' + trayKey + '\',' + idx + ')">×</button></div>';
   }).join('');
@@ -4488,6 +4583,11 @@ function renderEditTray(trayKey) {
     ? '<div class="ref-item ref-add" onclick="triggerEditUpload(\'' + trayKey + '\')" title="添加图片"><div class="ref-add-inner">＋<span>' + (isMain ? '上传原图' : '添加素材') + '</span></div></div>'
     : '';
   trayEl.innerHTML = cards + addCard;
+  // 悬浮预览：直接绑定而非内联事件，确保动态生成的缩略图一定能触发
+  trayEl.querySelectorAll('.ref-item > img').forEach(function (img) {
+    img.addEventListener('mouseenter', function () { showMediaHoverPreview(this); });
+    img.addEventListener('mouseleave', hideMediaHoverPreview);
+  });
 }
 function triggerEditUpload(trayKey) {
   const input = document.getElementById('file-' + trayKey);
@@ -4527,9 +4627,9 @@ function setImageSubmode(mode, restoring) {
   document.getElementById('imgsub-edit').classList.toggle('active', !gen);
   document.getElementById('img-box-gen').classList.toggle('hidden', !gen);
   document.getElementById('img-box-edit').classList.toggle('hidden', gen);
-  // v2 文生图：旧共用控件（方案卡片/高级微调/批量/生成按钮）只在编辑模式显示
+  // v2 工具台：文生图与图像编辑都已换成 v2，旧共用控件只作为字段载体保留（始终隐藏）
   const legacy = document.getElementById('img-gen-legacy-controls');
-  if (legacy) legacy.classList.toggle('hidden', gen);
+  if (legacy) legacy.classList.add('hidden');
   if (typeof closeEditMention === 'function') closeEditMention();
   const btn = document.getElementById('img-submit-btn');
   if (btn) btn.textContent = gen ? '🎨 生成超清大图' : '✏️ 生成编辑图';
@@ -4537,6 +4637,8 @@ function setImageSubmode(mode, restoring) {
     renderEditTray('img-edit-main');
     renderEditTray('img-edit-ref');
     refreshEditPromptThumbs();
+    if (typeof syncImageEditV2Labels === 'function') syncImageEditV2Labels();
+    if (typeof window.renderImageEditV2Ratios === 'function') window.renderImageEditV2Ratios();
   }
   if (!restoring && typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
 }
@@ -6082,8 +6184,8 @@ function showGeneratingView(label) {
   // 生成中展示右上角「完整日志 + 停止」，隐藏成品相关操作
   const acts = document.getElementById('stageActions');
   if (acts) acts.classList.remove('hidden');
-  ['copyStageBtn', 'downloadStageBtn', 'zoomStageBtn'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
-  ['toggleLogBtn', 'cancelTaskBtn'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
+  ['copyStageBtn', 'downloadStageBtn', 'zoomStageBtn', 'openFolderBtn'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+  ['cancelTaskBtn'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
   const lab = document.getElementById('genStageLabel');
   if (lab) lab.textContent = label || '模型加载与推理';
 }
@@ -6091,7 +6193,7 @@ function hideGeneratingView() {
   const ov = document.getElementById('stageGenerating');
   if (ov) ov.classList.add('hidden');
   // 恢复成品操作按钮
-  ['copyStageBtn', 'downloadStageBtn', 'zoomStageBtn'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
+  ['copyStageBtn', 'downloadStageBtn', 'zoomStageBtn', 'openFolderBtn'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
   const acts = document.getElementById('stageActions');
   if (acts && !STATE.currentStageUrl) acts.classList.add('hidden');
 }
@@ -6102,7 +6204,8 @@ function updateTaskBanner(t) {
   document.getElementById('cancelTaskBtn').classList.toggle('hidden', !t.running);
 
   const title = document.getElementById('taskTitle'); // 可能不存在（已合并到 stageTitle）
-  const prog = document.getElementById('taskProgress');
+  // 生成进度提示行已移除：用空对象兜底，让下方 prog.textContent 赋值静默失效
+  const prog = document.getElementById('taskProgress') || { set textContent(v) {} };
 
   // 仅"生成类"任务显示生成中视图（下载/修环境等仍走日志抽屉）
   const genTask = /generat|video|image|swap|render|gen$/i.test(t.task_type || '');
@@ -6134,7 +6237,6 @@ function updateTaskBanner(t) {
     }
   } else {
     if (!STATE.currentStageUrl && title) title.textContent = '🟢 准备就绪';
-    prog.textContent = '在左侧按 1 → 2 → 3 步点击生成，结果会自动展示在下方';
   }
 
   if (STATE.wasRunning && !t.running) {
@@ -6188,6 +6290,7 @@ function renderStage(item) {
   if (item.kind === 'image') {
     tools.classList.add('hidden');
     box.innerHTML = `<img src="${esc(item.url)}" alt="${esc(item.name)}" />`;
+    zpBind(box, box.querySelector('img'));
   } else if (item.orig_url) {
     tools.classList.remove('hidden');
     playBtn.classList.remove('hidden');
@@ -6212,6 +6315,7 @@ function renderStage(item) {
     tools.classList.add('hidden');
     box.innerHTML = `<video class="single-vid" src="${esc(item.url)}" controls playsinline preload="metadata"></video>`;
   }
+  if (item.kind !== 'image') zpBindAll(box);
 }
 
 function readMediaDuration(item) {
@@ -6244,6 +6348,115 @@ function downloadStage() {
 function openStageRaw() {
   const item = STATE.currentStageItem;
   if (item && item.url) window.open(item.url, '_blank');
+}
+
+// 在资源管理器中打开当前作品所在文件夹并选中该文件
+async function openWorkInFolder() {
+  const item = STATE.currentStageItem;
+  if (!item || !item.url) return;
+  try {
+    const r = await api('/api/open-work-file', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: item.url })
+    });
+    if (r && r.ok === false) alert('无法打开文件夹：' + (r.detail || '未知原因'));
+  } catch (e) { alert('打开文件夹失败：' + e.message); }
+}
+
+/* ============ 图片滚轮放大 + 拖拽平移（详情弹窗 / 成品展示区通用） ============ */
+// 状态按 host 保存：切换作品时 host 不变、媒体节点会重建，
+// 用 host 作为 key 可以避免每次重建都往 host 上叠加一套监听器（旧闭包还引用已移除的 media）。
+const ZP_STATE = new WeakMap();
+function zpBind(host, media) {
+  if (!host || !media) return;
+  let ctx = ZP_STATE.get(host);
+  const rebind = !ctx || ctx.media !== media || !media.isConnected;
+  if (!ctx) {
+    ctx = { host, media, scale: 1, x: 0, y: 0, drag: false, sx: 0, sy: 0, ox: 0, oy: 0 };
+    ZP_STATE.set(host, ctx);
+    _zpAttachHost(host, ctx);
+  }
+  if (rebind) {
+    // 切换作品：状态归零、光标恢复、目标换成新节点
+    if (ctx.media && ctx.media !== media) {
+      ctx.media.classList.remove('zp-target');
+      ctx.media.removeAttribute('draggable');
+    }
+    ctx.media = media;
+    ctx.scale = 1; ctx.x = 0; ctx.y = 0; ctx.drag = false;
+    host.classList.remove('zp-drag');
+    _zpApply(ctx);
+  }
+  host.classList.add('zp-host');
+  media.classList.add('zp-target');
+  // 关键：禁用浏览器原生图片拖拽（ghost image）。放大后左键按住图片拖动时，
+  // 若<img>保持默认可拖，浏览器会在 dragstart 后停止派发 pointermove，导致拖不动。
+  media.setAttribute('draggable', 'false');
+}
+function _zpApply(ctx) {
+  ctx.media.style.transform = `translate(${ctx.x}px, ${ctx.y}px) scale(${ctx.scale})`;
+}
+function _zpAttachHost(host, ctx) {
+  const apply = () => { if (ctx.media && ctx.media.isConnected) _zpApply(ctx); };
+
+  // 滚轮缩放：以鼠标位置为中心
+  host.addEventListener('wheel', (e) => {
+    if (!ctx.media || !ctx.media.isConnected || !host.contains(ctx.media)) return;
+    e.preventDefault();
+    const r = ctx.media.getBoundingClientRect();
+    const mx = e.clientX - r.left - r.width / 2;
+    const my = e.clientY - r.top - r.height / 2;
+    const old = ctx.scale;
+    ctx.scale = Math.min(6, Math.max(1, old * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    if (ctx.scale === 1) { ctx.x = 0; ctx.y = 0; }
+    else {
+      const k = ctx.scale / old;
+      ctx.x = (ctx.x - mx) * k + mx;
+      ctx.y = (ctx.y - my) * k + my;
+    }
+    apply();
+  }, { passive: false });
+
+  // 按住拖拽：左键或滚轮中键均可；监听在 host 上 + 捕获指针，鼠标移出图片也能继续拖
+  host.addEventListener('pointerdown', (e) => {
+    if (ctx.scale <= 1 || (e.button !== 0 && e.button !== 1)) return;
+    if (!ctx.media || !ctx.media.isConnected) return;
+    if (e.target.closest('.zoom-media-actions, .zoom-nav, button, video')) return;
+    // 再次兜底：即便图片节点是后来注入的，也在这里禁掉原生拖拽
+    e.preventDefault();
+    if (ctx.media.setAttribute) ctx.media.setAttribute('draggable', 'false');
+    ctx.drag = true; ctx.sx = e.clientX; ctx.sy = e.clientY; ctx.ox = ctx.x; ctx.oy = ctx.y;
+    host.classList.add('zp-drag');
+    try { host.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  host.addEventListener('pointermove', (e) => {
+    if (!ctx.drag) return;
+    ctx.x = ctx.ox + (e.clientX - ctx.sx);
+    ctx.y = ctx.oy + (e.clientY - ctx.sy);
+    apply();
+  });
+  const endDrag = (e) => {
+    if (!ctx.drag) return;
+    ctx.drag = false; host.classList.remove('zp-drag');
+    try { host.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  host.addEventListener('pointerup', endDrag);
+  host.addEventListener('pointercancel', endDrag);
+  // 原生 drag 一旦被触发会吞掉 pointermove，直接拦截
+  host.addEventListener('dragstart', (e) => { if (e.target.closest('img')) e.preventDefault(); });
+  // 中键在浏览器里默认会进入自动滚动模式，会打断 pointermove；这里主动屏蔽
+  host.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+  host.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+  // 双击还原
+  host.addEventListener('dblclick', (e) => {
+    if (e.target.closest('button, video')) return;
+    ctx.scale = 1; ctx.x = 0; ctx.y = 0; host.classList.remove('zp-drag'); apply();
+  });
+}
+// 绑定某容器内所有图片/视频（用于成品展示区）
+function zpBindAll(host) {
+  if (!host) return;
+  host.querySelectorAll('img, video.single-vid').forEach(m => zpBind(host, m));
 }
 
 function openZoomModal(item) {
@@ -6319,6 +6532,10 @@ function renderZoomWork(item) {
   } else {
     media.innerHTML = `<video src="${esc(item.url)}" controls playsinline preload="metadata"></video>`;
   }
+  // 每次切换作品都会重建媒体节点，重新绑定缩放/拖拽
+  zpBind(media, media.querySelector('img, video'));
+  const zpTip = document.getElementById('zoomZpTip');
+  if (zpTip) zpTip.style.display = item.kind === 'image' ? '' : 'none';
   const kindLabel = item.kind === 'swap' ? '视频换人' : item.kind === 'video' ? '有声视频' : '超清生图';
   // 每个作品显示自己的提示词/参数（来自生成时写入的 sidecar）。
   // 严禁用全局 STATE.videoSubPrompts 兜底——那是当前编辑框的内容，会让别的作品（尤其生图）串成视频脚本。
@@ -6352,10 +6569,10 @@ function renderZoomWork(item) {
             <dt>尺寸</dt><dd id="zoomResolution">${esc(item.size || '读取中…')}</dd>
             <dt>画幅比例</dt><dd id="zoomAspect">${esc(item.aspect || item.ratio || '—')}</dd>
             ${item.kind !== 'image' ? `<dt>分辨率</dt><dd>${esc(item.resolution || (item.size ? fmtResolution(item.size) : '—'))}</dd>` : ''}
-            <dt>模型</dt><dd>${esc(item.model || '—')}</dd>
-            <dt>Lora</dt><dd>${esc(fmtLora(item.lora))}</dd>
-            <dt>seed种子</dt><dd>${esc(fmtSeed(item.seed))}</dd>
-            <dt>采样步数</dt><dd>${esc(item.steps || '—')}</dd>
+            <dt>模型</dt><dd id="zoomModel">${esc(item.model || '—')}</dd>
+            <dt>Lora</dt><dd id="zoomLora">${esc(fmtLora(item.lora))}</dd>
+            <dt>seed种子</dt><dd id="zoomSeed">${esc(fmtSeed(item.seed))}</dd>
+            <dt>采样步数</dt><dd id="zoomSteps">${esc(item.steps || '—')}</dd>
           </dl>
         </div>
       </div>
@@ -6391,6 +6608,10 @@ function renderZoomWork(item) {
     setText('zoomResolution', item.size ? String(item.size).replace(/\s*[x×]\s*/, ' × ') : '');
     setText('zoomAspect', item.aspect || item.ratio || '');
     setText('zoomGenTime', item.gen_seconds ? Number(item.gen_seconds).toFixed(1) + ' s' : '');
+    setText('zoomModel', item.model || '—');
+    setText('zoomLora', fmtLora(item.lora));
+    setText('zoomSeed', fmtSeed(item.seed));
+    setText('zoomSteps', item.steps || '—');
     // 提示词：列表接口不带 prompt，详情打开后才拿到
     const promptBox = document.getElementById('zoomPromptText');
     if (promptBox && item.prompt) {
@@ -6492,6 +6713,9 @@ async function loadGallery(force) {
   }
   STATE.galleryItems = items;
   STATE.gallerySig = sig;
+  // 「最近生成的作品」画廊已从界面移除，但 STATE.galleryItems 仍供作品详情左右切换使用；
+  // 没有画廊容器时只更新数据，跳过 DOM 渲染。
+  if (!g) return;
   if (!items.length) {
     g.innerHTML = `<div style="font-size:12px;color:var(--muted);">暂无作品</div>`;
     return;
@@ -6644,12 +6868,7 @@ function libSetupObserver() {
 
 // ==================== Closable Full Debug Log Panel ====================
 function syncLogBtnLabel() {
-  const panel = document.getElementById('debugLogPanel');
-  const btn = document.getElementById('toggleLogBtn');
-  if (panel && btn) {
-    const isOpen = panel.classList.contains('open');
-    btn.textContent = isOpen ? '🙈 收起日志' : '🖥️ 完整日志';
-  }
+  // 成品展示区的「完整日志」按钮已移除，日志仍可从左侧栏「实时日志」打开。
 }
 
 function showLogPanel() {
@@ -6971,6 +7190,8 @@ async function wfReload() {
     // 生图 v2 的方案库下拉依赖方案库数据，异步加载完成后刷新
     if (typeof window.renderV2SchemeList === 'function') window.renderV2SchemeList();
     if (typeof window.syncV2SchemeLabel === 'function') window.syncV2SchemeLabel();
+    if (typeof window.renderImageEditV2Schemes === 'function') window.renderImageEditV2Schemes();
+    if (typeof window.syncImageEditV2Labels === 'function') window.syncImageEditV2Labels();
     return WF_DATA;
   } catch (e) { return WF_DATA; }
 }
@@ -7125,8 +7346,9 @@ function wfFillAdvanced(kind, w) {
     const has = Array.from(ck.options).some(o => o.value === w.checkpoint);
     if (has) ck.value = w.checkpoint;
   }
+  // 0 也是有效值（=自动），必须用 != null 判断，否则方案里改成 0 后选方案仍沿用旧值
   const steps = w && w.defaults ? w.defaults.steps : null;
-  if (steps) {
+  if (steps != null && steps !== '') {
     const sid = kind === 'image' ? 'img-steps' : kind === 'video' ? 'vid-steps' : 'swap-steps';
     const se = document.getElementById(sid); if (se) se.value = steps;
   }
@@ -7405,6 +7627,18 @@ function mcpCfgCopyUrl() {
 let WZ_EDITING = null;
 let WZ_MODE = 'create';
 let WZ_PRESERVE = {};   // 已从方案库 UI 移除的字段，编辑时保留原值
+// 打开方案弹窗前主动拉取本地 VAE 列表：不依赖 wfReload 的异步时序，
+// 保证「VAE」下拉一打开就能看到 vae/ 目录下扫描到的全部权重。
+async function wzEnsureVaeOptions() {
+  try {
+    const r = await fetch('/api/status', { cache: 'no-store' });
+    const d = await r.json();
+    const list = (((d.models || {}).available_image_vae) || [])
+      .map(m => typeof m === 'string' ? m : (m.filename || '')).filter(Boolean);
+    if (list.length) WF_VAE_OPTIONS = list;
+  } catch (e) {}
+  return WF_VAE_OPTIONS;
+}
 function wzClose() {
   const modal = document.getElementById('wz-modal');
   if (modal) { modal.style.display = 'none'; modal.classList.remove('view-mode'); }
@@ -7428,12 +7662,15 @@ function wzFill(name, presetType) {
   if (wzCk && !Array.from(wzCk.options).some(o => o.value === wzCkV)) wzCk.add(new Option(wzCkV, wzCkV));
   if (wzCk) wzCk.value = wzCkV;
   // 已从界面移除的字段（画幅/分辨率/DIT量化/VAE解码量化/shift）：编辑时原样保留，不在 UI 暴露
+  // CFG 已彻底移除：生成时统一用引擎自动推荐值，不再读写该字段
   WZ_PRESERVE = {
     size: d.size, mp: d.mp,
     quant_dit: e.quant_dit, quant_vae_dec: e.quant_vae_dec, shift: e.shift
   };
   document.getElementById('wz-seconds').value = d.seconds != null ? d.seconds : 5;
-  document.getElementById('wz-steps').value = d.steps != null ? d.steps : '自动';
+  // 步数只允许数值；非数值（历史"自动"）留空，保存时按自动处理
+  const stepsVal = d.steps;
+  document.getElementById('wz-steps').value = (stepsVal != null && stepsVal !== '自动' && !isNaN(Number(stepsVal))) ? Number(stepsVal) : '';
   document.getElementById('wz-sampler').value = e.sampler || 'auto';
   // VAE 下拉：从状态里的 available_image_vae 动态填充（本地 vae 目录扫描结果）
   const vaeSel = document.getElementById('wz-image-vae');
@@ -7444,7 +7681,6 @@ function wzFill(name, presetType) {
     vaeSel.innerHTML = '<option value="auto">自动</option>' + vaes.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     vaeSel.value = curVae;
   }
-  document.getElementById('wz-cfg').value = e.cfg != null && e.cfg !== '' ? e.cfg : '自动';
   const loraBox = document.getElementById('wz-loras');
   if (loraBox) {
     loraBox.innerHTML = '';
@@ -7458,8 +7694,9 @@ function wzFill(name, presetType) {
   wfOnKindChange();
   return { w, label, name: name || '', bizKey };
 }
-function wzOpen(name, presetType) {
+async function wzOpen(name, presetType) {
   const modal = document.getElementById('wz-modal'); if (!modal) return;
+  await wzEnsureVaeOptions();
   const info = wzFill(name, presetType);
   WZ_MODE = name ? 'edit' : 'create';
   modal.classList.remove('view-mode');
@@ -7468,11 +7705,13 @@ function wzOpen(name, presetType) {
   const box = document.getElementById('wz-editor'); if (box) box.style.display = '';
   modal.querySelectorAll('input,select,textarea').forEach(el => { if (el.id !== 'wz-mcp') el.disabled = false; });
   modal.querySelectorAll('#wz-editor button, #wz-editor details, #wz-editor summary').forEach(el => { el.disabled = false; el.removeAttribute('tabindex'); });
-  document.getElementById('wz-msg').textContent = name ? `正在编辑「${info.label || info.name}」` : '新建方案：填好参数后点保存。';
+  // 去掉编辑态的「正在编辑…」描述；仅保留保存成功/失败的反馈（由 wzSave 写入）
+  document.getElementById('wz-msg').textContent = '';
   modal.style.display = 'flex';
 }
-function wzView(name) {
+async function wzView(name) {
   const modal = document.getElementById('wz-modal'); if (!modal) return;
+  await wzEnsureVaeOptions();
   const info = wzFill(name);
   WZ_MODE = 'view';
   modal.classList.add('view-mode');
@@ -7486,6 +7725,13 @@ function wfOnKindChange() {
   const sel = document.getElementById('wz-kind'); if (!sel) return;
   const secondsRow = document.getElementById('wz-seconds-row');
   if (secondsRow) secondsRow.style.display = (sel.value === 'image') ? 'none' : '';
+}
+// 纯数值输入守卫：只允许数字（含负号/小数点），非数值字符一律剔除；
+// type=number 在部分浏览器仍可粘贴字母，这里做二次拦截。
+function wzNumericGuard(el) {
+  if (!el) return;
+  const cleaned = el.value.replace(/[^0-9.eE+-]/g, '');
+  if (cleaned !== el.value) el.value = cleaned;
 }
 function wzValidateMcp() {
   const el = document.getElementById('wz-mcp');
@@ -7529,7 +7775,8 @@ async function wzSave() {
   const bizKey = document.getElementById('wz-kind').value;
   const bizType = WF_TYPES.find(t => t.key === bizKey) || WF_TYPES[2];
   const seconds = numOrAuto(document.getElementById('wz-seconds').value);
-  const steps = numOrAuto(document.getElementById('wz-steps').value);
+  const stepsRaw = document.getElementById('wz-steps').value.trim();
+  const steps = (stepsRaw !== '' && !isNaN(Number(stepsRaw))) ? Number(stepsRaw) : undefined;
   // 已从 UI 移除的字段：沿用原值，不因编辑而丢失
   if (WZ_PRESERVE.size && WZ_PRESERVE.size !== 'auto') defaults.size = WZ_PRESERVE.size;
   if (WZ_PRESERVE.mp && WZ_PRESERVE.mp !== 'auto') defaults.mp = WZ_PRESERVE.mp;
@@ -7539,12 +7786,10 @@ async function wzSave() {
   if (bizType.sub) defaults.video_submode = bizType.sub;
   const sampler = document.getElementById('wz-sampler').value;
   const imgVae = document.getElementById('wz-image-vae').value;
-  const cfg = document.getElementById('wz-cfg').value.trim();
   if (sampler && sampler !== 'auto') engine.sampler = sampler;
   if (imgVae && imgVae !== 'auto') engine.image_vae = imgVae;
   if (WZ_PRESERVE.quant_dit && WZ_PRESERVE.quant_dit !== 'auto') engine.quant_dit = WZ_PRESERVE.quant_dit;
   if (WZ_PRESERVE.quant_vae_dec && WZ_PRESERVE.quant_vae_dec !== 'auto') engine.quant_vae_dec = WZ_PRESERVE.quant_vae_dec;
-  if (cfg && cfg !== '自动') engine.cfg = numOrAuto(cfg);
   if (WZ_PRESERVE.shift != null && WZ_PRESERVE.shift !== '' && WZ_PRESERVE.shift !== 'auto') engine.shift = WZ_PRESERVE.shift;
   const cfgAll = {
     label: document.getElementById('wz-name').value.trim() || name,
@@ -7636,29 +7881,35 @@ function initImageGenV2() {
   // ---- 方案库下拉：默认自动推荐 + 方案库「生图」类型已配置方案（不再是模型列表） ----
   const schemePop = document.getElementById('v2ModelPop');
   const schemeLabel = document.getElementById('v2ModelLabel');
+  const schemeIco = document.getElementById('v2ModelIco');
   const schemeSel = document.getElementById('wf-select-image');
+  // 方案图标内部内容：自动推荐=机器人；minimax_h3 系列=MiniMax logo；其他=通用图标
+  const schemeIcoInner = (w) => {
+    const ck = String((w && w.checkpoint) || '').toLowerCase();
+    if (/minimax[_-]?h3/.test(ck)) return '<img src="/static/brand/minimax.png" alt="MiniMax" />';
+    return '🧩';
+  };
   const syncSchemeLabel = () => {
     if (!schemeLabel || !schemeSel) return;
     const n = schemeSel.value;
-    if (!n) { schemeLabel.textContent = '自动推荐方案（默认）'; return; }
+    if (!n) {
+      schemeLabel.textContent = '自动推荐方案（默认）';
+      if (schemeIco) schemeIco.innerHTML = '🤖';
+      return;
+    }
     const w = (WF_DATA && WF_DATA.workflows && WF_DATA.workflows[n]) || null;
     schemeLabel.textContent = w ? (w.label || n) : n;
+    // 选中方案后，工具栏按钮里的图标同步为该方案的图标
+    if (schemeIco) schemeIco.innerHTML = schemeIcoInner(w);
   };
-  // 方案图标：按主模型 checkpoint 自动识别——minimax_h3 系列用 MiniMax logo，其他保留通用图标
-  const schemeIconHtml = (w) => {
-    const ck = String((w && w.checkpoint) || '').toLowerCase();
-    if (/minimax[_-]?h3/.test(ck)) {
-      return '<span class="v2-model-ico"><img src="/static/brand/minimax.png" alt="MiniMax" /></span>';
-    }
-    return '<span class="v2-model-ico">🧩</span>';
-  };
+  const schemeIconHtml = (w) => '<span class="v2-model-ico">' + schemeIcoInner(w) + '</span>';
   const renderV2SchemeList = () => {
     if (!schemePop) return;
     const wfs = (WF_DATA && WF_DATA.workflows) || {};
     const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) === 'image');
     const current = schemeSel ? schemeSel.value : '';
     let html = '<div class="v2-model-row' + (!current ? ' sel' : '') + '" data-v="">'
-      + '<span class="v2-model-ico">◇</span><span><span class="v2-model-name">自动推荐方案（默认）</span>'
+      + '<span class="v2-model-ico">🤖</span><span><span class="v2-model-name">自动推荐方案（默认）</span>'
       + '<span class="v2-model-sub">由引擎按画面自动选择，无需指定</span></span></div>';
     names.forEach(n => {
       const w = wfs[n];
@@ -7681,29 +7932,7 @@ function initImageGenV2() {
   renderV2SchemeList();
   syncSchemeLabel();
 
-  // ---- 生图模型：从工具栏移入高级设置抽屉，仍写回真实 img-ckpt ----
-  const ckptSel = document.getElementById('img-ckpt');
-  const modelSelect = document.getElementById('v2ModelSelect');
-  const fillModelSelect = () => {
-    if (!ckptSel || !modelSelect) return;
-    const cur = ckptSel.value;
-    modelSelect.innerHTML = Array.from(ckptSel.options).map(opt =>
-      '<option value="' + esc(opt.value) + '"' + (opt.value === cur ? ' selected' : '') + '>' + esc(opt.text) + '</option>'
-    ).join('');
-  };
-  fillModelSelect();
-  if (modelSelect && ckptSel) {
-    modelSelect.addEventListener('change', () => {
-      ckptSel.value = modelSelect.value;
-      ckptSel.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    ckptSel.addEventListener('change', () => { modelSelect.value = ckptSel.value; });
-    // 模型由 populateSelects 异步填充，首次渲染后再补一次
-    if (typeof MutationObserver !== 'undefined' && window.MutationObserver) {
-      new MutationObserver(() => { if (modelSelect.options.length !== ckptSel.options.length) fillModelSelect(); })
-        .observe(ckptSel, { childList: true });
-    }
-  }
+  // ---- 生图模型由方案库控制；高级设置抽屉不再展示模型下拉 ----
 
   // ---- 比例网格：与后端 IMAGE_SIZE_MAP 支持项一致 ----
   const RATIO_ICON = {
@@ -7898,11 +8127,8 @@ function syncImageGenV2Labels() {
     batchLabel.textContent = n + '张';
     box.querySelectorAll('#v2SetPop [data-count]').forEach(b => b.classList.toggle('sel', parseInt(b.dataset.count, 10) === n));
   }
-  // 工具栏首列显示方案库方案，不是模型；模型选择已移入高级设置抽屉
+  // 工具栏首列显示方案库方案；生图模型由方案库决定
   if (typeof window.syncV2SchemeLabel === 'function') window.syncV2SchemeLabel();
-  const ckptSel = document.getElementById('img-ckpt');
-  const modelSelect = document.getElementById('v2ModelSelect');
-  if (ckptSel && modelSelect) modelSelect.value = ckptSel.value;
   const seedInput = document.getElementById('img-seed');
   if (seedInput) {
     const fixed = parseInt(seedInput.value, 10) >= 0;
@@ -7915,6 +8141,230 @@ function syncImageGenV2Labels() {
   const ratioLabel = document.getElementById('v2RatioLabel');
   if (ratioLabel && typeof STATE !== 'undefined' && STATE.imgAspect) {
     ratioLabel.textContent = STATE.imgAspect;
+  }
+}
+
+/* ==================== 图像编辑 v2 工具台交互 ====================
+   与文生图 v2 同构（方案 / 比例·画质·数量 / 种子 / 队列 / 生成），
+   但写回图像编辑自己的字段：STATE.imgEditAspect / img-mp / img-batch-count /
+   img-seed / wf-select-image；生成仍走 submitImageEdit()，素材与提示词标签功能不变。 */
+function initImageEditV2() {
+  const box = document.getElementById('img-box-edit');
+  if (!box || !box.classList.contains('v2-edit')) return;
+  const q = (s) => box.querySelector(s);
+  const qa = (s) => Array.from(box.querySelectorAll(s));
+
+  const closeAll = () => qa('.v2-pop, .v2-drawer').forEach(p => p.classList.remove('open'));
+  const openPop = (id, anchor) => {
+    const t = document.getElementById(id);
+    if (!t) return;
+    const wasOpen = t.classList.contains('open');
+    closeAll();
+    if (wasOpen) return;
+    t.classList.add('open');
+    if (anchor) {
+      const host = q('.v2-toolbar') || box;
+      const hostRect = host.getBoundingClientRect();
+      const btnRect = anchor.getBoundingClientRect();
+      let left = btnRect.left - hostRect.left;
+      const maxLeft = hostRect.width - t.offsetWidth - 8;
+      if (maxLeft > 8) left = Math.min(Math.max(left, 8), maxLeft);
+      t.style.left = left + 'px';
+      t.style.right = 'auto';
+    }
+  };
+  document.addEventListener('click', (e) => {
+    if (!e.target || !e.target.isConnected) return;
+    if (!e.target.closest('#img-box-edit .v2-tool, #img-box-edit .v2-icon, #img-box-edit .v2-pop, #img-box-edit .v2-drawer')) closeAll();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+
+  // ---- 方案库（与文生图共用 image 类型方案） ----
+  const schemePop = document.getElementById('ve2ModelPop');
+  const schemeLabel = document.getElementById('ve2ModelLabel');
+  const schemeIco = document.getElementById('ve2ModelIco');
+  const schemeSel = document.getElementById('wf-select-image');
+  const icoInner = (w) => {
+    const ck = String((w && w.checkpoint) || '').toLowerCase();
+    if (/minimax[_-]?h3/.test(ck)) return '<img src="/static/brand/minimax.png" alt="MiniMax" />';
+    return '🧩';
+  };
+  const renderScheme = () => {
+    if (!schemePop) return;
+    const wfs = (WF_DATA && WF_DATA.workflows) || {};
+    const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) === 'image');
+    const current = schemeSel ? schemeSel.value : '';
+    let html = '<div class="v2-model-row' + (!current ? ' sel' : '') + '" data-v=""><span class="v2-model-ico">🤖</span>'
+      + '<span><span class="v2-model-name">自动推荐方案（默认）</span><span class="v2-model-sub">由引擎按画面自动选择</span></span></div>';
+    names.forEach(n => {
+      const w = wfs[n];
+      html += '<div class="v2-model-row' + (current === n ? ' sel' : '') + '" data-v="' + esc(n) + '">'
+        + '<span class="v2-model-ico">' + icoInner(w) + '</span><span><span class="v2-model-name">' + esc(w.label || n)
+        + '</span><span class="v2-model-sub">方案库 · 生图</span></span></div>';
+    });
+    schemePop.innerHTML = html;
+    schemePop.querySelectorAll('.v2-model-row').forEach(row => {
+      row.addEventListener('click', () => {
+        if (typeof wfSelectCard === 'function') wfSelectCard('image', row.dataset.v || '');
+        schemePop.querySelectorAll('.v2-model-row').forEach(r => r.classList.toggle('sel', r === row));
+        syncImageEditV2Labels();
+        closeAll();
+      });
+    });
+  };
+  window.renderImageEditV2Schemes = renderScheme;
+  renderScheme();
+
+  // ---- 比例：跟随原图 / 9:16 / 3:4 / 16:9 / 1:1（写 STATE.imgEditAspect） ----
+  const R_ICON = {
+    '跟随原图':'<rect x="7" y="5" width="10" height="14" rx="2"/><path d="M4 8v8M20 8v8"/>',
+    '9:16':'<rect x="8" y="2.5" width="8" height="19" rx="2"/>',
+    '3:4':'<rect x="6.5" y="3" width="11" height="18" rx="2"/>',
+    '16:9':'<rect x="2.5" y="7" width="19" height="10" rx="2"/>',
+    '1:1':'<rect x="5" y="5" width="14" height="14" rx="2"/>'
+  };
+  const ASPECT_LABEL = { 'follow':'跟随原图','9:16':'9:16','3:4':'3:4','16:9':'16:9','1:1':'1:1' };
+  const renderEditRatios = () => {
+    const grid = document.getElementById('ve2RatioGrid');
+    if (!grid) return;
+    const curLabel = ASPECT_LABEL[STATE.imgEditAspect] || '跟随原图';
+    grid.innerHTML = '';
+    ['跟随原图','9:16','3:4','16:9','1:1'].forEach(v => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'v2-ratio-cell' + (v === '跟随原图' ? ' auto' : '') + (v === curLabel ? ' sel' : '');
+      b.dataset.value = v;
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.6 2">' + (R_ICON[v] || R_ICON['1:1']) + '</svg><span>' + v + '</span>';
+      b.addEventListener('click', (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        const aspect = (v === '跟随原图') ? 'follow' : v;
+        STATE.imgEditAspect = aspect;
+        if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+        syncImageEditV2Labels();
+        renderEditRatios();
+      });
+      grid.appendChild(b);
+    });
+  };
+  window.renderImageEditV2Ratios = renderEditRatios;
+  renderEditRatios();
+
+  // ---- 画质 / 数量 / 种子：写回 img-mp / img-batch-count / img-seed ----
+  const mpSel = document.getElementById('img-mp');
+  qa('#ve2SetPop [data-mp]').forEach(b => b.addEventListener('click', () => {
+    if (mpSel) { mpSel.value = b.dataset.mp; mpSel.dispatchEvent(new Event('change', { bubbles: true })); }
+    syncImageEditV2Labels();
+  }));
+  const batchInput = document.getElementById('img-batch-count');
+  qa('#ve2SetPop [data-count]').forEach(b => b.addEventListener('click', () => {
+    if (batchInput) { batchInput.value = b.dataset.count; batchInput.dispatchEvent(new Event('change', { bubbles: true })); }
+    syncImageEditV2Labels();
+  }));
+  const seedInput = document.getElementById('img-seed');
+  qa('#ve2Drawer .v2-seg').forEach(btn => btn.addEventListener('click', () => {
+    qa('#ve2Drawer .v2-seg').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const fixed = btn.dataset.seed === 'fixed';
+    const wrap = document.getElementById('ve2SeedFixedWrap');
+    if (wrap) wrap.classList.toggle('v2-hidden', !fixed);
+    if (seedInput) seedInput.value = fixed ? (document.getElementById('ve2FixedSeed').value || '1489') : '-1';
+  }));
+  const fixedSeed = document.getElementById('ve2FixedSeed');
+  if (fixedSeed) fixedSeed.addEventListener('input', () => {
+    if (seedInput && q('#ve2Drawer .v2-seg.active') && q('#ve2Drawer .v2-seg.active').dataset.seed === 'fixed') seedInput.value = fixedSeed.value;
+  });
+
+  // ---- 队列悬浮窗：复用主队列单项布局 ----
+  const renderQueueMini = () => {
+    const list = document.getElementById('ve2QueueMiniList');
+    if (!list) return;
+    const items = (QUEUE_STATE && QUEUE_STATE.items) || [];
+    const cnt = document.getElementById('ve2QueueCount');
+    if (cnt) cnt.textContent = items.length ? (QUEUE_STATE.batch_id + ' · ' + items.length + ' 项') : '当前空闲';
+    if (!items.length) { list.innerHTML = '<div class="v2-queue-empty">当前没有排队任务<br>设置「生成数量」即可批量排队</div>'; return; }
+    list.innerHTML = items.map((it, i) => {
+      const p = it.params || {};
+      const meta = [p.workflow, p.seconds ? p.seconds + '秒' : '', p.size || '', p.steps ? p.steps + '步' : ''].filter(Boolean).join(' · ');
+      const isRunning = it.status === 'running';
+      const canStop = isRunning || it.status === 'waiting';
+      const canRetry = (it.status === 'failed' || it.status === 'cancelled' || it.status === 'done');
+      const pct = isRunning ? (it.progress || 0) : (it.status === 'done' ? 100 : 0);
+      let actions = '';
+      if (canStop) actions += `<button class="q-btn-ico q-btn-stop" onclick="v2QueueAct('stop','${qEscape(it.id)}',event)">${qIconStop()} 停止</button>`;
+      else if (canRetry) actions += `<button class="q-btn-ico q-btn-regen" onclick="v2QueueAct('retry','${qEscape(it.id)}',event)">${qIconRetry()} 重新生成</button>`;
+      actions += `<button class="q-btn-ico q-btn-del" onclick="v2QueueAct('del','${qEscape(it.id)}',event)" title="从队列移除">${qIconDelete()} 删除</button>`;
+      const filmBtn = qFilmTag(it, () => `queueOpenFilm(event,'${qEscape(it.id)}')`);
+      return `<div class="q-row q-row-2line ${isRunning ? 'running' : ''}" onclick="queueOpenParam(event,${i})">
+        <div class="q-idx">${String(it.index || i + 1).padStart(2, '0')}</div>
+        <div class="q-main"><div class="q-name">${qKindTag(it)}${qEscape(it.label || '任务 ' + (i + 1))}${qGenStatusTag(it.status)}${filmBtn}</div>
+        <div class="q-meta">${qEscape(meta)}${it.error ? ' · ' + qEscape(it.error).slice(0, 60) : ''}</div>
+        <div class="q-ctrl-row"><div class="q-bar"><i style="width:${pct}%"></i></div>
+        <div class="q-pct" title="${qEscape((it.status === 'waiting' || it.status === 'queued') ? '排队中' : (it.progress_stage || '生成中'))}">${pct}%</div>
+        <div class="q-actions">${actions}</div></div></div></div>`;
+    }).join('');
+  };
+  window.renderImageEditV2Queue = renderQueueMini;
+  renderQueueMini();
+
+  // ---- 按钮绑定 ----
+  const modelTool = document.getElementById('ve2ModelTool');
+  if (modelTool) modelTool.addEventListener('click', () => openPop('ve2ModelPop', modelTool));
+  const setTool = document.getElementById('ve2SetTool');
+  if (setTool) setTool.addEventListener('click', () => openPop('ve2SetPop', setTool));
+  const advTool = document.getElementById('ve2AdvTool');
+  if (advTool) advTool.addEventListener('click', () => openPop('ve2Drawer', advTool));
+  const queueTool = document.getElementById('ve2QueueTool');
+  if (queueTool) queueTool.addEventListener('click', () => { renderQueueMini(); if (typeof queueRefresh === 'function') queueRefresh(true); openPop('ve2QueuePop', queueTool); });
+  const queueAll = document.getElementById('ve2QueueAll');
+  if (queueAll) queueAll.addEventListener('click', () => { closeAll(); if (typeof switchView === 'function') switchView('queue'); });
+  const genBtn = document.getElementById('ve2GenerateBtn');
+  if (genBtn) genBtn.addEventListener('click', () => { if (typeof submitImageEdit === 'function') submitImageEdit(); });
+
+  window.syncImageEditV2Labels = syncImageEditV2Labels;
+  syncImageEditV2Labels();
+}
+
+// 同步图像编辑 v2 工具台胶囊文字与选中态
+function syncImageEditV2Labels() {
+  const box = document.getElementById('img-box-edit');
+  if (!box || !box.classList.contains('v2-edit')) return;
+  const schemeSel = document.getElementById('wf-select-image');
+  const schemeLabel = document.getElementById('ve2ModelLabel');
+  const schemeIco = document.getElementById('ve2ModelIco');
+  if (schemeLabel && schemeSel) {
+    const n = schemeSel.value;
+    if (!n) { schemeLabel.textContent = '自动推荐方案'; if (schemeIco) schemeIco.innerHTML = '🤖'; }
+    else {
+      const w = (WF_DATA && WF_DATA.workflows && WF_DATA.workflows[n]) || null;
+      schemeLabel.textContent = w ? (w.label || n) : n;
+      const ck = String((w && w.checkpoint) || '').toLowerCase();
+      if (schemeIco) schemeIco.innerHTML = /minimax[_-]?h3/.test(ck) ? '<img src="/static/brand/minimax.png" alt="MiniMax" />' : '🧩';
+    }
+  }
+  const ratioLabel = document.getElementById('ve2RatioLabel');
+  if (ratioLabel) ratioLabel.textContent = ({ 'follow':'跟随原图','9:16':'9:16','3:4':'3:4','16:9':'16:9','1:1':'1:1' })[STATE.imgEditAspect] || '跟随原图';
+  const mpSel = document.getElementById('img-mp');
+  const mpLabel = document.getElementById('ve2QualityLabel');
+  const MP_LABEL = { '4mp':'2K (4MP)', '8mp':'4K (8MP)', '16mp':'5K (16MP)' };
+  if (mpSel && mpLabel) {
+    mpLabel.textContent = MP_LABEL[mpSel.value] || '2K (4MP)';
+    box.querySelectorAll('#ve2SetPop [data-mp]').forEach(b => b.classList.toggle('sel', b.dataset.mp === mpSel.value));
+  }
+  const batchInput = document.getElementById('img-batch-count');
+  const batchLabel = document.getElementById('ve2BatchLabel');
+  if (batchInput && batchLabel) {
+    const n = parseInt(batchInput.value, 10) || 1;
+    batchLabel.textContent = n + '张';
+    box.querySelectorAll('#ve2SetPop [data-count]').forEach(b => b.classList.toggle('sel', parseInt(b.dataset.count, 10) === n));
+  }
+  const seedInput = document.getElementById('img-seed');
+  if (seedInput) {
+    const fixed = parseInt(seedInput.value, 10) >= 0;
+    box.querySelectorAll('#ve2Drawer .v2-seg').forEach(b => b.classList.toggle('active', (b.dataset.seed === 'fixed') === fixed));
+    const wrap = document.getElementById('ve2SeedFixedWrap');
+    if (wrap) wrap.classList.toggle('v2-hidden', !fixed);
+    const fs = document.getElementById('ve2FixedSeed');
+    if (fs && fixed) fs.value = seedInput.value;
   }
 }
 
@@ -7983,6 +8433,7 @@ window.addEventListener('DOMContentLoaded', () => {
   loadGallery();
   if (typeof wfReload === 'function') wfReload();
   if (typeof initImageGenV2 === 'function') initImageGenV2();
+  if (typeof initImageEditV2 === 'function') initImageEditV2();
   setInterval(pollTaskNow, 1500);
   if (typeof refreshPerformance === 'function') { refreshPerformance(); setInterval(refreshPerformance, 3000); }
   // 全局挂钩：任何输入/选择/点击后延迟保存界面状态（含素材、比例、分辨率、时长、提示词）
@@ -8215,6 +8666,46 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   mcpScheduleNext();
 })();
+
+/* ---- 素材卡悬浮预览：锚定缩略图上方、水平居中，显示完整原图 ---- */
+function showMediaHoverPreview(el) {
+  const pop = document.getElementById('mediaHoverPreview');
+  if (!pop || !el) return;
+  const url = el.getAttribute ? el.getAttribute('src') : '';
+  if (!url) return;
+  const img = pop.querySelector('.mhp-img');
+  pop.__anchor = el;
+  img.onload = function () { positionMediaHoverPreview(); };
+  if (img.getAttribute('src') !== url) img.setAttribute('src', url);
+  pop.style.display = 'block';
+  positionMediaHoverPreview();
+}
+function positionMediaHoverPreview() {
+  const pop = document.getElementById('mediaHoverPreview');
+  if (!pop || pop.style.display === 'none') return;
+  const anchor = pop.__anchor;
+  if (!anchor || !anchor.isConnected) { hideMediaHoverPreview(); return; }
+  const r = anchor.getBoundingClientRect();
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = pop.offsetWidth, h = pop.offsetHeight, gap = 8;
+  let x = r.left + r.width / 2 - w / 2;
+  x = Math.max(8, Math.min(x, vw - w - 8));
+  let y = r.top - h - gap;
+  if (y < 8) y = Math.min(r.bottom + gap, vh - h - 8);
+  if (y < 8) y = 8;
+  pop.style.left = Math.round(x) + 'px';
+  pop.style.top = Math.round(y) + 'px';
+}
+function hideMediaHoverPreview() {
+  const pop = document.getElementById('mediaHoverPreview');
+  if (!pop) return;
+  pop.__anchor = null;
+  pop.style.display = 'none';
+}
 </script>
+
+<div id="mediaHoverPreview" aria-hidden="true">
+  <img class="mhp-img" src="" alt="" />
+</div>
 </body>
 </html>

@@ -733,12 +733,16 @@ def _parse_run_params(history_lines: list[str]) -> dict[str, Any]:
             if v.lower() != "none":
                 lora = v
         m = re.search(r"--steps\s+(\d+)", ln)
-        if m:
+        if m and 1 <= int(m.group(1)) <= 50:
             steps = m.group(1)
-        m = re.search(r"done\s+(\d+)\s*/\s*(\d+)", ln)
-        if m:
+        # HUD 的 "done N/M" 是引擎真实跑完的采样步数，比 CMD 里的请求值更权威，
+        # 放在后面让它覆盖 --steps。加 1..50 约束，避免把 "33/50 res" 等无关计数误当步数。
+        m = re.search(r"\bdone\s+(\d+)\s*/\s*(\d+)\b", ln)
+        if m and 1 <= int(m.group(2)) <= 50:
             steps = m.group(2)
-    if seed:
+    # -1 只是"让引擎随机"的指令，不是真实 seed；引擎不会把实际值写进日志，
+    # 原样回填会让作品详情显示 -1（字符串 "-1" 也绕过了下游的整数判断）。
+    if seed and seed != "-1":
         out["seed"] = seed
     if steps:
         out["steps"] = steps
@@ -781,6 +785,126 @@ def _save_generated_meta(result: dict[str, Any] | None, started_at: float, elaps
         )
     except OSError:
         pass
+
+
+def resolve_effective_steps(
+    checkpoint: str,
+    lora_file: str,
+    steps: Any,
+    engine: dict | None = None,
+    loras: list | None = None,
+    is_video: bool = True,
+) -> int:
+    """推算本次生成引擎最终实际会用的采样步数（与 select_quant_and_lora_flags 的策略一致）。
+
+    用于作品详情：steps=0/"自动" 时 CMD 不会传 --steps，引擎走内置步数（H3-Image=6），
+    必须在这里算出真实值，否则详情只能显示空白。返回 0 表示无法确定。
+    """
+    engine = engine or {}
+    try:
+        want = int(steps)
+    except (TypeError, ValueError):
+        want = 0
+    if want <= 0:
+        es = engine.get("steps")
+        try:
+            want = int(es)
+        except (TypeError, ValueError):
+            want = 0
+    if want > 0:
+        return want
+
+    # 自动分支：完全复刻 select_quant_and_lora_flags 的步数决策
+    if loras:
+        first = loras[0]
+        lora_low = str((first.get("path") if isinstance(first, dict) else first) or "").lower()
+    else:
+        lora_low = str(lora_file or "none").lower()
+    exp_sampler = str((engine.get("sampler") or "")).strip()
+    if "4step" in lora_low:
+        return 4
+    if "8step" in lora_low:
+        return 8
+    ck_low = str(checkpoint or "").lower()
+    if "image" in ck_low:
+        return 6  # H3-Image 内置 6-step PDD，CMD 不传 --steps
+    if not exp_sampler:
+        return 25  # 通用 euler / cfg1.0 默认
+    return 0
+
+
+def _backfill_params_from_log(name: str) -> dict[str, Any]:
+    """按输出文件名从 latest_debug.log 反查该次执行的真实参数。
+
+    批量队列历史作品 / 未写 sidecar 的作品靠这里补齐 model / seed / steps / lora。
+    HUD 的 "done N/M"（真实采样步数）不在 [CMD] 行而在其后的 HUD SUMMARY 块里，
+    因此找到 CMD 行后要把它到下一个 CMD 之间的日志一并纳入解析。
+    """
+    out: dict[str, Any] = {}
+    if not name:
+        return out
+    try:
+        lines = Path(DEBUG_LOG_FILE).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return out
+    for i, ln in enumerate(lines):
+        if "[CMD]" not in ln or name not in ln:
+            continue
+        segment = [ln]
+        for follow in lines[i + 1:]:
+            if "[CMD]" in follow:
+                break
+            segment.append(follow)
+        out.update(_parse_run_params(segment))
+        break
+    return out
+
+
+def _fill_result_meta(result: dict[str, Any], payload: dict[str, Any]) -> None:
+    """用请求参数 + 执行日志补齐作品详情所需字段（单任务与批量共用）。"""
+    if not isinstance(result, dict):
+        return
+    payload = payload or {}
+    ck = payload.get("checkpoint", "auto")
+    name = str(result.get("name") or "")
+    lo = payload.get("lora")
+    # 无论 checkpoint 是否显式，都从执行日志补齐真实参数（seed/steps/lora 只写日志、
+    # 不写 CMD 的情况很常见，例如 H3-Image 自动模式）。原来是显式 ck 时整段跳过，
+    # 导致批量任务的作品详情 seed/steps/lora 全空。
+    run = _backfill_params_from_log(name)
+    if ck and ck != "auto":
+        result["model"] = Path(str(ck)).name.replace(".safetensors", "")
+    elif not result.get("model") and run.get("checkpoint"):
+        result["model"] = Path(run["checkpoint"]).name.replace(".safetensors", "")
+    for k in ("seed", "steps", "lora"):
+        if not result.get(k) and run.get(k):
+            result[k] = run[k]
+    sz = payload.get("size") or result.get("size")
+    if sz:
+        result["size"] = sz
+    for key in ("aspect", "video_aspect"):
+        if payload.get(key):
+            result["ratio"] = payload[key]
+            break
+    if payload.get("prompt"):
+        result["prompt"] = payload["prompt"]
+    if payload.get("seed") not in (None, "", -1, "-1") and not result.get("seed"):
+        result["seed"] = payload["seed"]
+    # 关键：steps=0 是"自动"指令，不是真实步数。日志与 payload 都拿不到时，
+    # 用与引擎一致的策略反推最终步数（H3-Image=6），否则详情只能显示空白。
+    if not result.get("steps"):
+        eff = resolve_effective_steps(
+            ck if ck and ck != "auto" else (run.get("checkpoint") or str(result.get("model") or "")),
+            lo or "auto",
+            payload.get("steps", 0),
+            engine=payload.get("engine") or {},
+            loras=payload.get("loras"),
+            is_video=str(result.get("kind") or "video") != "image",
+        )
+        if eff:
+            result["steps"] = eff
+    if lo and lo not in ("auto", "none") and not result.get("lora"):
+        result["lora"] = lo
 
 
 # ---------------------------------------------------------------------------
@@ -1137,6 +1261,26 @@ class TaskManager:
                             self.last_result["seed"] = resolved_seed
                     except Exception:
                         pass
+                    # steps=0（自动）时 CMD 不写 --steps，HUD 又可能没抓到 done N/M，
+                    # 用与引擎一致的策略反推最终步数，避免作品详情采样步数空白。
+                    if not self.last_result.get("steps"):
+                        try:
+                            _req = args[0] if args else None
+                            if _req is not None:
+                                _ck = (locals().get("run_params") or {}).get("checkpoint") \
+                                    or getattr(_req, "checkpoint", "auto") or "auto"
+                                _eff = resolve_effective_steps(
+                                    _ck,
+                                    getattr(_req, "lora", "auto") or "auto",
+                                    getattr(_req, "steps", 0),
+                                    engine=getattr(_req, "engine", None) or {},
+                                    loras=getattr(_req, "loras", None),
+                                    is_video=str(self.last_result.get("kind") or "video") != "image",
+                                )
+                                if _eff:
+                                    self.last_result["steps"] = _eff
+                        except Exception:
+                            pass
                     # 把耗时/开始时间/规格参数持久化到作品旁 sidecar，供 gallery 详情读取
                     _save_generated_meta(self.last_result, self.started_at, self.last_elapsed_sec)
                     self.log(f"✅ 任务全部完成：{title}")
@@ -1275,12 +1419,13 @@ class TaskManager:
     def _batch_job_worker(self, job: dict[str, Any]) -> None:
         """包装批量任务：设置当前 job 状态 → 复用真实生成流程 → 记录结果 → pump 下一个。"""
         jid = job.get("id", "")
+        job_started = time.time()
         with self._batch_lock:
             if self.batch_state:
                 for it in self.batch_state.get("items", []):
                     if it.get("id") == jid:
                         it["status"] = "running"
-                        it["started_at"] = time.time()
+                        it["started_at"] = job_started
                         it["progress"] = 0
                         it["progress_stage"] = "启动中"
                         break
@@ -1295,9 +1440,14 @@ class TaskManager:
                 else:
                     status = "done"
                     self.last_result = result
-                    self.last_elapsed_sec = round(time.time() - self.started_at, 1)
+                    self.last_elapsed_sec = round(time.time() - job_started, 1)
                     if isinstance(result, dict):
-                        self.last_result["gen_seconds"] = self.last_elapsed_sec
+                        # 批量队列曾绕过写 sidecar 的环节，导致作品详情里 model/seed/steps/lora 全空。
+                        # 这里补齐请求参数 + 从执行日志反查真实值，再持久化到 sidecar。
+                        _fill_result_meta(result, job.get("payload") or {})
+                        result["gen_seconds"] = self.last_elapsed_sec
+                        result["start_time_str"] = datetime.datetime.fromtimestamp(job_started).strftime("%Y - %m - %d  %H:%M")
+                        _save_generated_meta(result, job_started, self.last_elapsed_sec)
             self.log(f"✅ 批量任务完成：{job.get('label') or jid}")
         except BatchSkipped as exc:
             with self.lock:
@@ -1832,6 +1982,19 @@ def _run_batch_generation(job: dict[str, Any]) -> dict[str, Any]:
     payload = dict(job.get("payload") or {})
     kind = str(job.get("kind") or "video").strip().lower()
 
+    # seed=-1 是"让引擎随机"的指令，但引擎不把实际 seed 写进 CMD 日志或 PNG 元数据，
+    # 作品详情因此只能显示 -1、无法复现。批量路径在提交前解析为确定值，
+    # 与单任务 start_task 的行为对齐；显式固定 seed 完全不受影响。
+    raw_seed = payload.get("seed", -1)
+    if raw_seed is None or str(raw_seed).strip() in ("", "-1", "random"):
+        import random as _rnd
+        resolved_seed = _rnd.randint(1, 2_147_483_647)
+        payload["seed"] = resolved_seed
+        job_payload = job.get("payload")
+        if isinstance(job_payload, dict):
+            job_payload["seed"] = resolved_seed
+        TASKS.log(f"🎲 随机种子已确定：{resolved_seed}")
+
     # 生图：自然语言提示词即可，不套视频的 H3 六段 / 中文正文拦截规则
     if kind in ("image", "img", "photo", "picture"):
         image_fields = {k: v for k, v in payload.items() if k in ImageGenReq.model_fields}
@@ -2207,13 +2370,11 @@ def select_quant_and_lora_flags(
             flags += ["--lora", f"{lora_file}{suffix}"]
 
     # Step & Sampler resolution: 显式 engine 值优先；否则 steps 参数；否则按 LoRA 名自动匹配
+    # CFG 不再接受方案里的显式值：所有方案统一走引擎自动推荐值（下方 LoRA 自动策略）。
     exp_sampler = (engine.get("sampler") or "").strip()
-    exp_cfg = (engine.get("cfg") or "").strip()
     exp_shift = (engine.get("shift") or "").strip()
     if exp_sampler and exp_sampler != "auto":
         flags += ["--sampler", exp_sampler]
-    if exp_cfg and exp_cfg != "auto":
-        flags += ["--cfg", exp_cfg]
     if exp_shift and exp_shift != "auto":
         flags += ["--shift", exp_shift]
     want_steps = steps or (int(engine["steps"]) if str(engine.get("steps", "")).isdigit() else 0)
@@ -2244,6 +2405,10 @@ def parse_extra_cli_args(raw: str) -> list[str]:
 # ==============================================================================
 # API Models
 # ==============================================================================
+class OpenWorkFileReq(BaseModel):
+    url: str
+
+
 class ComfySetupReq(BaseModel):
     path: str
 
@@ -3791,6 +3956,14 @@ def api_work_info(url: str) -> dict[str, Any]:
             info.update(json.loads(meta_path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
+    # 1b) 老作品 / 批量作品 sidecar 缺参数时，从执行日志按输出文件名反查真实值
+    if any(not info.get(k) for k in ("model", "seed", "steps")):
+        back = _backfill_params_from_log(name)
+        for k, v in back.items():
+            if not info.get(k):
+                info[k] = v
+        if not info.get("model") and back.get("checkpoint"):
+            info["model"] = Path(back["checkpoint"]).name.replace(".safetensors", "")
     # 2) 提示词兜底：sidecar 没有时从 cache 找回
     if not info.get("prompt"):
         found = _find_prompt_for_output(name)
@@ -3886,6 +4059,33 @@ def api_open_folder() -> dict[str, Any]:
     if os.name == "nt":
         subprocess.Popen(["explorer", str(OUTPUT_DIR)])
     return {"ok": True, "path": str(OUTPUT_DIR)}
+
+
+@app.post("/api/open-work-file")
+def api_open_work_file(req: OpenWorkFileReq) -> dict[str, Any]:
+    """在资源管理器中打开指定作品所在文件夹并选中该文件。"""
+    clean = (req.url or "").split("?", 1)[0].split("#", 1)[0]
+    if not clean.startswith("/outputs/"):
+        raise HTTPException(status_code=400, detail="作品 URL 无效")
+    parts = clean[len("/outputs/"):].split("/")
+    if len(parts) != 2:
+        raise HTTPException(status_code=400, detail="作品路径无效")
+    folder, name = parts
+    if folder not in ("images", "videos", "swaps", "uploads"):
+        raise HTTPException(status_code=400, detail="不支持的作品类型")
+    if not name or Path(name).name != name or ".." in name:
+        raise HTTPException(status_code=400, detail="无效文件名")
+    target = (OUTPUT_DIR / folder / name).resolve()
+    if target.parent != (OUTPUT_DIR / folder).resolve() or not target.is_file():
+        raise HTTPException(status_code=404, detail="作品文件不存在")
+    opened = False
+    if os.name == "nt":
+        try:
+            subprocess.Popen(["explorer", "/select,", str(target)])
+            opened = True
+        except Exception:
+            opened = False
+    return {"ok": opened, "path": str(target), "folder": str(target.parent)}
 
 
 def _llm_is_local(base_url: str) -> bool:
