@@ -892,6 +892,8 @@
   .q-gen-status .gs-ico { width:12px; height:12px; display:inline-flex; align-items:center; justify-content:center; flex:0 0 12px; }
   .q-gs-done { background:var(--green-soft); color:var(--green); border-color:rgba(52,211,153,.35); }
   .q-gs-running { background:var(--amber-soft); color:var(--amber); border-color:rgba(251,191,36,.38); }
+  /* 排队中：尚未开跑的任务，用冷色（主色）静态时钟，明确区别于生成中的琥珀色旋转圈 */
+  .q-gs-waiting { background:var(--primary-soft); color:var(--primary); border-color:rgba(99,102,241,.34); }
   .q-gs-failed { background:var(--red-soft); color:var(--red); border-color:rgba(248,113,113,.38); }
   .q-gs-spin { width:12px; height:12px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
   .q-bar { width:90px; height:4px; flex:0 0 90px; background:var(--border); border-radius:3px; overflow:hidden; }
@@ -3420,20 +3422,26 @@ function switchView(v) {
 const Q_STATUS = {
   done:      { label:'已完成', cls:'q-st-done' },
   running:   { label:'运行中', cls:'q-st-running' },
-  waiting:   { label:'等待中', cls:'q-st-waiting' },
+  waiting:   { label:'排队中', cls:'q-st-waiting' },
   failed:    { label:'失败', cls:'q-st-failed' },
   cancelled: { label:'已停止', cls:'q-st-cancelled' },
 };
-// 当前队列生成状态标签：取单个任务自身的状态，映射为 完成 / 生成中 / 失败
+// 当前队列生成状态标签：按单个任务自身状态映射为 排队中 / 生成中 / 完成 / 失败
+// 关键：waiting / queued 是「还没开跑」的排队任务，不能显示成生成中（否则 0% 却转圈）
 function qGenStatusTag(status) {
-  let cls = 'q-gs-running', label = '生成中';
-  if (status === 'done') { cls = 'q-gs-done'; label = '完成'; }
-  else if (status === 'failed' || status === 'cancelled') { cls = 'q-gs-failed'; label = '失败'; }
-  let ico = '<span class="q-gs-spin"></span>';
+  let cls, label, ico;
   if (status === 'done') {
+    cls = 'q-gs-done'; label = '完成';
     ico = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
   } else if (status === 'failed' || status === 'cancelled') {
+    cls = 'q-gs-failed'; label = '失败';
     ico = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  } else if (status === 'waiting' || status === 'queued') {
+    cls = 'q-gs-waiting'; label = '排队中';
+    ico = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.4V8l2.5 1.5"/></svg>';
+  } else {
+    cls = 'q-gs-running'; label = '生成中';
+    ico = '<span class="q-gs-spin"></span>';
   }
   return `<span class="q-gen-status ${cls}" title="生成状态：${label}"><span class="gs-ico">${ico}</span>${label}</span>`;
 }
@@ -3577,7 +3585,7 @@ function queueRender() {
         <div class="q-meta">${qEscape(meta)}${it.error ? ' · ' + qEscape(it.error).slice(0, 60) : ''}</div>
         <div class="q-ctrl-row">
           <div class="q-bar"><i style="width:${pct}%"></i></div>
-          <div class="q-pct" title="${qEscape(it.progress_stage || '生成中')}">${pct}%</div>
+          <div class="q-pct" title="${qEscape((it.status === 'waiting' || it.status === 'queued') ? '排队中' : (it.progress_stage || '生成中'))}">${pct}%</div>
           <div class="q-actions">${actions}</div>
         </div>
       </div>
@@ -7813,7 +7821,7 @@ function initImageGenV2() {
           <div class="q-meta">${qEscape(meta)}${it.error ? ' · ' + qEscape(it.error).slice(0, 60) : ''}</div>
           <div class="q-ctrl-row">
             <div class="q-bar"><i style="width:${pct}%"></i></div>
-            <div class="q-pct" title="${qEscape(it.progress_stage || '生成中')}">${pct}%</div>
+            <div class="q-pct" title="${qEscape((it.status === 'waiting' || it.status === 'queued') ? '排队中' : (it.progress_stage || '生成中'))}">${pct}%</div>
             <div class="q-actions">${actions}</div>
           </div>
         </div>
