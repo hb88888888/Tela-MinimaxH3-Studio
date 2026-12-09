@@ -396,6 +396,7 @@ def scan_models_directory(models_dir: Path | None) -> dict[str, Any]:
         "available_dit": [],
         "incompatible_dit": [],
         "available_loras": [],
+        "available_image_vae": [],
         "ready_for_image": False,
         "ready_for_video": False,
         "ready_for_swap": False,
@@ -486,6 +487,22 @@ def scan_models_directory(models_dir: Path | None) -> dict[str, Any]:
                 })
         # Prioritize official Pika Flex 6-step LoRAs first!
         result["available_loras"].sort(key=lambda x: (0 if "pika_h3_flex" in x["filename"].lower() else 1, x["filename"].lower()))
+
+    # Scan local VAEs compatible with MiniMax-H3 image decoding (h3 + image in filename).
+    # Shared ComfyUI vae/ dir also holds Wan/Qwen/SD VAEs — filter those out.
+    vae_dir = models_dir / "vae"
+    if vae_dir.is_dir():
+        for p in sorted(vae_dir.glob("*.safetensors")):
+            if p.stat().st_size <= 1024 * 1024:
+                continue
+            name_low = p.name.lower()
+            if "h3" in name_low and "image" in name_low:
+                result["available_image_vae"].append({
+                    "filename": p.name,
+                    "size_gb": round(p.stat().st_size / (1024**3), 2),
+                })
+        # Official ostris / minimax entries first
+        result["available_image_vae"].sort(key=lambda x: (0 if "ostris" in x["filename"].lower() else 1, x["filename"].lower()))
 
     cat_map = {c["id"]: c["installed"] for c in result["catalog"]}
     qwen_ok = cat_map.get("qwen3vl_int8", False)

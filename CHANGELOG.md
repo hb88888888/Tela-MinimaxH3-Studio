@@ -19,11 +19,15 @@
 
 ### Added
 
+- 方案库 VAE 下拉改为扫描本地 `vae/` 目录动态填充：`/api/status` 新增 `models.available_image_vae`，列出所有文件名含 `h3` + `image` 的权重（如 ostris / minimax 两个 h3 image VAE），不再硬编码单个选项
+- 文生图 v2 方案下拉图标按方案主模型自动识别：checkpoint 为 minimax_h3 系列时显示 MiniMax logo，其他模型保留通用图标；「自动推荐方案」保持原有菱形图标
 - 文生图 / 图像编辑页新增「一次生成 N 张」（1–1000，单次输入上限只是防误触，队列总数无上限）：同一设置复制成 N 个串行任务，超过 100 张自动按后端上限分批 append 提交；队列运行中也能再次提交并追加到当前队列末尾，队列页可逐个停止 / 删除，种子原样沿用当前设置
 - 视频 / 人物替换页同样新增「一次生成 N 条」：可与生图任务混在同一队列里穿插追加，人物替换对外仍归类为视频，执行时走其专用 worker
 
 ### Changed
 
+- 方案库编辑弹窗移除「画幅比例 / 分辨率 / DIT 量化 / VAE 解码量化 / Shift」五项配置，仅保留主模型、LoRA、时长、步数、采样器、VAE、CFG；已有方案的这些字段在编辑保存时原样保留、不从配置中丢失；「图像 VAE」标签改为「VAE」
+- 文生图 v2 方案选择按钮改为固定宽度 150px，方案名过长时以省略号显示
 - `POST /api/batch/submit` 新增 `append`（默认 true）：有活动批次时把新任务 push 到当前批次未完成数组末尾，不再返回 409；单 GPU 串行语义与素材预校验保持不变
 - 批量执行器支持 image / video 混合串行；人物替换归为 video 子类型（`video_submode=swap`），走专用 worker 且队列类型显示为视频；提交前素材校验覆盖 overrides 中的 ref_image、first_frame、last_frame、role_image、guide_video、extra_ref_images 等字段
 - LoRA 组合不再写模式字段：工作流 / 方案保存为 `路径:权重`，可无限行叠加（添加按钮与文本框都不限数量）；旧配置里已有的 mode 仍可读取，不破坏历史方案

@@ -1458,6 +1458,10 @@
   }
   #img-box-gen.v2-image .v2-tool:hover { border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
   #img-box-gen.v2-image .v2-tool .mono { font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:11px; }
+  /* 方案选择按钮：固定宽度 + 过长文字省略号 */
+  #img-box-gen.v2-image #v2ModelTool { width:150px; flex:0 0 150px; overflow:hidden; }
+  #img-box-gen.v2-image #v2ModelLabel { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #img-box-gen.v2-image #v2ModelTool .mono, #img-box-gen.v2-image #v2ModelTool .v2-chev { flex:0 0 auto; }
   #img-box-gen.v2-image .v2-chev { color:var(--v2-faint); font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px; }
   #img-box-gen.v2-image .v2-icon {
     width:38px; height:36px; display:grid; place-items:center;
@@ -1481,7 +1485,8 @@
   }
   #img-box-gen.v2-image .v2-model-row:hover { background:var(--v2-surface-3); }
   #img-box-gen.v2-image .v2-model-row.sel { background:var(--v2-surface-3); box-shadow:inset 0 0 0 1px var(--v2-surface-4); }
-  #img-box-gen.v2-image .v2-model-ico { width:34px; height:34px; border-radius:9px; background:var(--v2-surface-4); display:grid; place-items:center; font-size:14px; }
+  #img-box-gen.v2-image .v2-model-ico { width:34px; height:34px; border-radius:9px; background:var(--v2-surface-4); display:grid; place-items:center; font-size:14px; overflow:hidden; }
+  #img-box-gen.v2-image .v2-model-ico img { width:100%; height:100%; object-fit:cover; display:block; }
   #img-box-gen.v2-image .v2-model-name { display:block; font-size:12.5px; font-weight:500; }
   #img-box-gen.v2-image .v2-model-sub { display:block; color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
   #img-box-gen.v2-image .v2-set-pop { width:400px; max-width:calc(100vw - 48px); max-height:70vh; overflow-y:auto; }
@@ -2825,19 +2830,11 @@
             <div class="wf-row"><span>主模型</span><select id="wz-ckpt"></select></div>
             <div id="wz-loras"></div>
             <div id="wz-add-lora-row" style="margin:6px 0;"><button type="button" class="btn btn-sm" onclick="wzAddLora()">+ 添加 LoRA</button></div>
-            <div class="wf-row"><span>画幅比例</span><select id="wz-size"><option value="auto">自动</option><option value="1280x704">16:9 (1280×704)</option><option value="1920x1088">高清 (1920×1088)</option><option value="736x1312">9:16 (736×1312)</option><option value="1024x1024">1:1 (1024×1024)</option></select></div>
-            <div class="wf-row"><span>分辨率</span><select id="wz-mp"><option value="auto">自动</option><option value="4mp">4MP · 2K</option><option value="8mp">8MP · 4K</option><option value="16mp">16MP · 5K</option></select></div>
             <div class="wf-row" id="wz-seconds-row"><span>时长</span><input type="number" id="wz-seconds" value="5" /></div>
             <div class="wf-row"><span>步数</span><input type="text" id="wz-steps" list="wz-steps-list" value="自动" placeholder="自动或数字" /><datalist id="wz-steps-list"><option value="自动"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="12"></option><option value="20"></option><option value="25"></option></datalist></div>
             <div class="wf-row"><span>采样器</span><select id="wz-sampler"><option value="auto">自动（推荐）</option><option value="lcm">lcm</option><option value="euler">euler</option><option value="piflow">piflow</option><option value="res_multistep">res_multistep（ComfyUI 蒸馏 LoRA）</option><option value="er_sde">er_sde</option><option value="euler_ancestral">euler_ancestral</option><option value="dpmpp_2m">dpmpp_2m</option><option value="dpmpp_2m_sde">dpmpp_2m_sde</option><option value="dpmpp_3m_sde">dpmpp_3m_sde</option></select></div>
-            <div class="wf-row"><span>图像 VAE</span><select id="wz-image-vae"><option value="auto">自动</option><option value="ostris_h3_image_vae_fp16.safetensors">ostris_h3_image_vae_fp16.safetensors</option></select></div>
-            <div class="wf-row"><span>DIT 量化</span><select id="wz-quant-dit"><option value="auto">自动</option><option value="int8">int8</option><option value="int4">int4</option></select></div>
-            <div class="wf-row"><span>VAE 解码量化</span><select id="wz-quant-vae"><option value="auto">自动</option><option value="int8">int8</option><option value="fp16">高精度 fp16</option></select></div>
+            <div class="wf-row"><span>VAE</span><select id="wz-image-vae"><option value="auto">自动</option></select></div>
             <div class="wf-row"><span>CFG</span><input type="text" id="wz-cfg" value="自动" /></div>
-            <div class="wf-row"><span>Shift</span><input type="text" id="wz-shift" value="自动" /></div>
-            <details style="margin-top:8px;"><summary style="font-size:12px;color:var(--muted);cursor:pointer;">更多选项（自动策略说明）</summary>
-              <p class="wf-note">图像 VAE 自动按任务类型选择；VAE 解码量化自动按显存与策略选择。低显存手动选高精度可能 OOM。</p>
-            </details>
             <div id="wz-msg" class="wf-note" style="margin-top:10px;"></div>
           </div>
         </div>
@@ -6964,6 +6961,7 @@ function wfPlaceEditor(bizKey, editName) {
   });
 }
 let WF_LORA_OPTIONS = [];
+let WF_VAE_OPTIONS = [];   // 本地 vae 目录扫描到的生图 VAE 文件名（/api/status models.available_image_vae）
 
 async function wfReload() {
   try {
@@ -7031,6 +7029,7 @@ async function wfFillDatalists() {
       if (cur && ckOptions.includes(cur)) sel.value = cur;
     });
     WF_LORA_OPTIONS = (models.available_loras || []).map(m => typeof m === 'string' ? m : (m.filename || '')).filter(Boolean);
+    WF_VAE_OPTIONS = (models.available_image_vae || []).map(m => typeof m === 'string' ? m : (m.filename || '')).filter(Boolean);
     ['video', 'image', 'swap'].forEach(kind => {
       const box = document.getElementById('wf-loras-' + kind); if (!box) return;
       const rows = Array.from(box.querySelectorAll('[data-lora-row]')).map(row => ({
@@ -7137,8 +7136,6 @@ function wfCardTags(w) {
   if (w.checkpoint && w.checkpoint !== 'auto') tags.push(w.checkpoint);
   (w.loras || []).forEach(l => tags.push(typeof l === 'string' ? l : (l.path || '')));
   const d = w.defaults || {}, e = w.engine || {};
-  if (d.size) tags.push('画幅 ' + d.size);
-  if (d.mp) tags.push('分辨率 ' + d.mp);
   if (d.seconds != null) tags.push('秒数 ' + d.seconds);
   if (d.steps != null) tags.push('步数 ' + d.steps);
   if (e.sampler) tags.push('采样 ' + e.sampler);
@@ -7188,7 +7185,7 @@ function wfRenderLibrary() {
         <button type="button" class="btn btn-sm" onclick="wfDelete('${esc(n)}')">删除</button>
       </div>
       <div class="wf-note">${esc(w.checkpoint || 'auto')} · ${loraNames.length ? loraNames.map(esc).join(' · ') : '无 LoRA'}</div>
-      <div class="wf-note">画幅 ${esc(d.size || '自动')} · 分辨率 ${esc(d.mp || '自动')} · 时长 ${d.seconds != null ? esc(d.seconds) : '自动'} · 步数 ${d.steps != null ? esc(d.steps) : '自动'} · 采样 ${esc(e.sampler || '自动')}</div>
+      <div class="wf-note">时长 ${d.seconds != null ? esc(d.seconds) : '自动'} · 步数 ${d.steps != null ? esc(d.steps) : '自动'} · 采样 ${esc(e.sampler || '自动')}</div>
     </div>`;
   };
   box.innerHTML = WF_TYPES.map(t => {
@@ -7407,6 +7404,7 @@ function mcpCfgCopyUrl() {
 }
 let WZ_EDITING = null;
 let WZ_MODE = 'create';
+let WZ_PRESERVE = {};   // 已从方案库 UI 移除的字段，编辑时保留原值
 function wzClose() {
   const modal = document.getElementById('wz-modal');
   if (modal) { modal.style.display = 'none'; modal.classList.remove('view-mode'); }
@@ -7429,16 +7427,24 @@ function wzFill(name, presetType) {
   const wzCkV = w ? (w.checkpoint || 'auto') : 'auto';
   if (wzCk && !Array.from(wzCk.options).some(o => o.value === wzCkV)) wzCk.add(new Option(wzCkV, wzCkV));
   if (wzCk) wzCk.value = wzCkV;
-  document.getElementById('wz-size').value = d.size || 'auto';
-  document.getElementById('wz-mp').value = d.mp || 'auto';
+  // 已从界面移除的字段（画幅/分辨率/DIT量化/VAE解码量化/shift）：编辑时原样保留，不在 UI 暴露
+  WZ_PRESERVE = {
+    size: d.size, mp: d.mp,
+    quant_dit: e.quant_dit, quant_vae_dec: e.quant_vae_dec, shift: e.shift
+  };
   document.getElementById('wz-seconds').value = d.seconds != null ? d.seconds : 5;
   document.getElementById('wz-steps').value = d.steps != null ? d.steps : '自动';
   document.getElementById('wz-sampler').value = e.sampler || 'auto';
-  document.getElementById('wz-image-vae').value = e.quant_vae_dec ? 'auto' : (e.image_vae || 'auto');
-  document.getElementById('wz-quant-dit').value = e.quant_dit || 'auto';
-  document.getElementById('wz-quant-vae').value = e.quant_vae_dec || 'auto';
+  // VAE 下拉：从状态里的 available_image_vae 动态填充（本地 vae 目录扫描结果）
+  const vaeSel = document.getElementById('wz-image-vae');
+  if (vaeSel) {
+    const vaes = WF_VAE_OPTIONS.slice();
+    const curVae = e.image_vae || 'auto';
+    if (curVae !== 'auto' && !vaes.includes(curVae)) vaes.push(curVae);
+    vaeSel.innerHTML = '<option value="auto">自动</option>' + vaes.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    vaeSel.value = curVae;
+  }
   document.getElementById('wz-cfg').value = e.cfg != null && e.cfg !== '' ? e.cfg : '自动';
-  document.getElementById('wz-shift').value = e.shift != null && e.shift !== '' ? e.shift : '自动';
   const loraBox = document.getElementById('wz-loras');
   if (loraBox) {
     loraBox.innerHTML = '';
@@ -7522,27 +7528,24 @@ async function wzSave() {
   const defaults = {}, engine = {};
   const bizKey = document.getElementById('wz-kind').value;
   const bizType = WF_TYPES.find(t => t.key === bizKey) || WF_TYPES[2];
-  const size = document.getElementById('wz-size').value, mp = document.getElementById('wz-mp').value;
   const seconds = numOrAuto(document.getElementById('wz-seconds').value);
   const steps = numOrAuto(document.getElementById('wz-steps').value);
-  if (size && size !== 'auto') defaults.size = size;
-  if (mp && mp !== 'auto') defaults.mp = mp;
+  // 已从 UI 移除的字段：沿用原值，不因编辑而丢失
+  if (WZ_PRESERVE.size && WZ_PRESERVE.size !== 'auto') defaults.size = WZ_PRESERVE.size;
+  if (WZ_PRESERVE.mp && WZ_PRESERVE.mp !== 'auto') defaults.mp = WZ_PRESERVE.mp;
   if (seconds !== undefined && bizKey !== 'image') defaults.seconds = seconds;
   if (steps !== undefined) defaults.steps = steps;
   // 视频子模式写入 defaults，kind 保持 video；生图 kind=image
   if (bizType.sub) defaults.video_submode = bizType.sub;
   const sampler = document.getElementById('wz-sampler').value;
   const imgVae = document.getElementById('wz-image-vae').value;
-  const quantDit = document.getElementById('wz-quant-dit').value;
-  const quantVae = document.getElementById('wz-quant-vae').value;
   const cfg = document.getElementById('wz-cfg').value.trim();
-  const shift = document.getElementById('wz-shift').value.trim();
   if (sampler && sampler !== 'auto') engine.sampler = sampler;
   if (imgVae && imgVae !== 'auto') engine.image_vae = imgVae;
-  if (quantDit && quantDit !== 'auto') engine.quant_dit = quantDit;
-  if (quantVae && quantVae !== 'auto') engine.quant_vae_dec = quantVae;
+  if (WZ_PRESERVE.quant_dit && WZ_PRESERVE.quant_dit !== 'auto') engine.quant_dit = WZ_PRESERVE.quant_dit;
+  if (WZ_PRESERVE.quant_vae_dec && WZ_PRESERVE.quant_vae_dec !== 'auto') engine.quant_vae_dec = WZ_PRESERVE.quant_vae_dec;
   if (cfg && cfg !== '自动') engine.cfg = numOrAuto(cfg);
-  if (shift && shift !== '自动') engine.shift = numOrAuto(shift);
+  if (WZ_PRESERVE.shift != null && WZ_PRESERVE.shift !== '' && WZ_PRESERVE.shift !== 'auto') engine.shift = WZ_PRESERVE.shift;
   const cfgAll = {
     label: document.getElementById('wz-name').value.trim() || name,
     kind: bizType.kind,
@@ -7641,6 +7644,14 @@ function initImageGenV2() {
     const w = (WF_DATA && WF_DATA.workflows && WF_DATA.workflows[n]) || null;
     schemeLabel.textContent = w ? (w.label || n) : n;
   };
+  // 方案图标：按主模型 checkpoint 自动识别——minimax_h3 系列用 MiniMax logo，其他保留通用图标
+  const schemeIconHtml = (w) => {
+    const ck = String((w && w.checkpoint) || '').toLowerCase();
+    if (/minimax[_-]?h3/.test(ck)) {
+      return '<span class="v2-model-ico"><img src="/static/brand/minimax.png" alt="MiniMax" /></span>';
+    }
+    return '<span class="v2-model-ico">🧩</span>';
+  };
   const renderV2SchemeList = () => {
     if (!schemePop) return;
     const wfs = (WF_DATA && WF_DATA.workflows) || {};
@@ -7652,7 +7663,7 @@ function initImageGenV2() {
     names.forEach(n => {
       const w = wfs[n];
       html += '<div class="v2-model-row' + (current === n ? ' sel' : '') + '" data-v="' + esc(n) + '">'
-        + '<span class="v2-model-ico">🧩</span><span><span class="v2-model-name">' + esc(w.label || n) + '</span>'
+        + schemeIconHtml(w) + '<span><span class="v2-model-name">' + esc(w.label || n) + '</span>'
         + '<span class="v2-model-sub">方案库 · 生图</span></span></div>';
     });
     schemePop.innerHTML = html;
