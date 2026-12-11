@@ -1234,6 +1234,8 @@
   .zoom-kv { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; font-size: 12.5px; }
   .zoom-kv dt { color: var(--muted); }
   .zoom-kv dd { font-weight: 600; word-break: break-all; }
+  /* 模型单独占最下面一排：跨满左右两列，并用分隔线与上方参数区隔开 */
+  .zoom-model-row { grid-column: 1 / -1; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); }
   .zoom-meta-row { display: flex; gap: 6px; flex-wrap: wrap; }
   .zoom-meta-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
   @media (max-width: 1700px) {
@@ -1498,12 +1500,22 @@
   .v2-image #v2ModelIco img, .v2-image .v2-model-ico-btn img { width:18px; height:18px; object-fit:cover; display:block; border-radius:5px; }
   .v2-image .v2-chev { color:var(--v2-faint); font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px; }
   .v2-image .v2-icon {
+    position:relative;
     width:38px; height:36px; display:grid; place-items:center;
     border:1px solid var(--v2-line); border-radius:9px; background:var(--v2-surface);
     color:var(--v2-muted); cursor:pointer; transition:all 180ms ease-out;
   }
   .v2-image .v2-icon:hover { color:var(--v2-text); border-color:var(--v2-surface-4); background:var(--v2-surface-3); }
   .v2-image .v2-icon svg { width:17px; height:17px; }
+  /* 队列按钮右上角：生成中+排队中的未完成数量角标 */
+  .v2-image .v2-icon .v2-queue-badge {
+    position:absolute; top:-6px; right:-6px; min-width:17px; height:17px; padding:0 4px;
+    display:none; align-items:center; justify-content:center;
+    border-radius:9px; background:#fb7185; color:#fff;
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px; font-weight:700; line-height:1;
+    box-shadow:0 0 0 2px var(--v2-surface);
+  }
+  .v2-image .v2-icon .v2-queue-badge.show { display:flex; }
   .v2-image .v2-primary {
     margin-left:auto; height:38px; padding:0 16px; display:inline-flex; align-items:center; gap:7px;
     border:0; border-radius:9px; background:var(--v2-primary-bg); color:var(--v2-primary-fg); cursor:pointer;
@@ -1512,6 +1524,25 @@
   }
   .v2-image .v2-primary:hover { opacity:.88; }
   .v2-image .v2-primary svg { width:16px; height:16px; fill:currentColor; }
+  /* 生成按钮点击触发动效：按下回弹 + 高亮扫光 + 涟漪扩散 */
+  .v2-image .v2-primary { position:relative; overflow:hidden; }
+  .v2-image .v2-primary:active { transform:scale(.96); }
+  @keyframes v2GenFire {
+    0%   { transform:scale(1);    box-shadow:0 0 0 0 rgba(251,113,133,.55); filter:brightness(1); }
+    35%  { transform:scale(.94);  box-shadow:0 0 0 6px rgba(251,113,133,.28); filter:brightness(1.25); }
+    100% { transform:scale(1);    box-shadow:0 0 0 16px rgba(251,113,133,0); filter:brightness(1); }
+  }
+  .v2-image .v2-primary.gen-firing { animation:v2GenFire 480ms cubic-bezier(.16,1,.3,1); }
+  @keyframes v2GenSheen {
+    0%   { transform:translateX(-120%) skewX(-20deg); opacity:0; }
+    30%  { opacity:.55; }
+    100% { transform:translateX(120%) skewX(-20deg); opacity:0; }
+  }
+  .v2-image .v2-primary.gen-firing::after {
+    content:""; position:absolute; top:0; left:0; width:45%; height:100%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);
+    animation:v2GenSheen 520ms ease-out; pointer-events:none;
+  }
   .v2-image .v2-model-pop { width:520px; max-width:calc(100vw - 48px); }
   .v2-image .v2-model-row {
     display:grid; grid-template-columns:34px 1fr; align-items:center; gap:10px;
@@ -1980,6 +2011,7 @@
           </button>
           <button type="button" class="v2-icon" id="v2QueueTool" title="任务队列" aria-label="任务队列">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+            <span class="v2-queue-badge" id="v2QueueBadge"></span>
           </button>
           <button type="button" class="v2-primary" id="v2GenerateBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2 5 13.2h5.2L9.8 22 19 10.4h-5.3L13.4 2Z"/></svg><span>生成</span></button>
 
@@ -2070,6 +2102,7 @@
             </button>
             <button type="button" class="v2-icon" id="ve2QueueTool" title="任务队列" aria-label="任务队列">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+              <span class="v2-queue-badge" id="ve2QueueBadge"></span>
             </button>
             <button type="button" class="v2-primary" id="ve2GenerateBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2 5 13.2h5.2L9.8 22 19 10.4h-5.3L13.4 2Z"/></svg><span>生成</span></button>
 
@@ -3622,6 +3655,9 @@ async function queueEnsureLoaded() {
     if (STATE.view === 'queue') {
       queueRefresh(true);
       histAutoRefresh();
+    } else if (STATE.view === 'image' || STATE.view === 'edit') {
+      // 生图/编辑页：静默刷新队列，让右上角角标随任务增/完成/停止/删除实时变化
+      queueRefresh(true);
     }
   }, 1500);
 }
@@ -3648,6 +3684,40 @@ async function spinRefresh(btn, fnName) {
   }
 }
 
+// 队列按钮右上角角标：统计「生成中(running) + 排队中(waiting/queued)」总数。
+// 生图页与图像编辑页两个队列按钮同步更新；无未完成任务时隐藏。
+function updateQueueBadges(items) {
+  const active = (items || []).filter(x =>
+    x.status === 'running' || x.status === 'waiting' || x.status === 'queued'
+  ).length;
+  ['v2QueueBadge', 've2QueueBadge'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (active > 0) {
+      el.textContent = active > 99 ? '99+' : String(active);
+      el.classList.add('show');
+    } else {
+      el.textContent = '';
+      el.classList.remove('show');
+    }
+  });
+  const tip = active > 0 ? `任务队列 · ${active} 项进行中/排队中` : '任务队列';
+  ['v2QueueTool', 've2QueueTool'].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.title = tip;
+  });
+}
+
+// 生成按钮点击动效：移除再添加以允许连续点击重复触发
+function fireGenButton(btn) {
+  if (!btn) return;
+  btn.classList.remove('gen-firing');
+  void btn.offsetWidth; // 强制回流重置动画
+  btn.classList.add('gen-firing');
+  clearTimeout(btn._genFireTimer);
+  btn._genFireTimer = setTimeout(() => btn.classList.remove('gen-firing'), 560);
+}
+
 async function queueRefresh(silent) {
   try {
     const d = await api('/api/batch/status');
@@ -3660,6 +3730,8 @@ async function queueRefresh(silent) {
 
 function queueRender() {
   const d = QUEUE_STATE || {};
+  // 队列按钮右上角角标：生成中 + 排队中的未完成总数，随增/停/删/轮询实时更新
+  updateQueueBadges(d.items || []);
   // 生图页的队列悬浮窗与主队列页共用同一份状态，保持同步
   if (typeof window.renderV2QueueMini === 'function') window.renderV2QueueMini();
   if (typeof window.renderImageEditV2Queue === 'function') window.renderImageEditV2Queue();
@@ -6512,6 +6584,14 @@ function fmtLora(lora) {
   s = s.replace(/\.safetensors.*$/i, '').replace(/:[\d.]+.*$/, '');
   return s || '—';
 }
+// lora 强度：从 "file.safetensors:0.8" / "file:0.8:branch" 中取冒号后的权重值。
+// 多 lora 时为 "a:0.8,b:0.6"，取第一个权重；无权重时按引擎默认 1.0。
+function fmtLoraWeight(lora) {
+  if (!lora || lora === 'none' || lora === 'auto') return '—';
+  const s = String(lora);
+  const m = s.match(/:\s*(\d+(?:\.\d+)?)/);
+  return m ? m[1] : '1.0';
+}
 
 // 开始时间统一格式：XXXX - XX - XX  XX:XX（含年份）；优先用生成时记录，老作品从 mtime 兜底
 function fmtStartTime(item) {
@@ -6561,6 +6641,7 @@ function renderZoomWork(item) {
             <dt>开始时间</dt><dd>${esc(fmtStartTime(item))}</dd>
             <dt>生成时间</dt><dd id="zoomGenTime">${item.gen_seconds ? Number(item.gen_seconds).toFixed(1) + ' s' : '—'}</dd>
             <dt>文件大小</dt><dd>${item.size_mb ? Number(item.size_mb).toFixed(2) + ' MB' : '—'}</dd>
+            <dt>seed种子</dt><dd id="zoomSeed">${esc(fmtSeed(item.seed))}</dd>
           </dl>
         </div>
         <div class="zoom-info-col">
@@ -6569,10 +6650,14 @@ function renderZoomWork(item) {
             <dt>尺寸</dt><dd id="zoomResolution">${esc(item.size || '读取中…')}</dd>
             <dt>画幅比例</dt><dd id="zoomAspect">${esc(item.aspect || item.ratio || '—')}</dd>
             ${item.kind !== 'image' ? `<dt>分辨率</dt><dd>${esc(item.resolution || (item.size ? fmtResolution(item.size) : '—'))}</dd>` : ''}
-            <dt>模型</dt><dd id="zoomModel">${esc(item.model || '—')}</dd>
             <dt>Lora</dt><dd id="zoomLora">${esc(fmtLora(item.lora))}</dd>
-            <dt>seed种子</dt><dd id="zoomSeed">${esc(fmtSeed(item.seed))}</dd>
+            <dt>Lora强度</dt><dd id="zoomLoraWeight">${esc(fmtLoraWeight(item.lora))}</dd>
             <dt>采样步数</dt><dd id="zoomSteps">${esc(item.steps || '—')}</dd>
+          </dl>
+        </div>
+        <div class="zoom-model-row">
+          <dl class="zoom-kv">
+            <dt>模型</dt><dd id="zoomModel">${esc(item.model || '—')}</dd>
           </dl>
         </div>
       </div>
@@ -6610,6 +6695,7 @@ function renderZoomWork(item) {
     setText('zoomGenTime', item.gen_seconds ? Number(item.gen_seconds).toFixed(1) + ' s' : '');
     setText('zoomModel', item.model || '—');
     setText('zoomLora', fmtLora(item.lora));
+    setText('zoomLoraWeight', fmtLoraWeight(item.lora));
     setText('zoomSeed', fmtSeed(item.seed));
     setText('zoomSteps', item.steps || '—');
     // 提示词：列表接口不带 prompt，详情打开后才拿到
@@ -8102,7 +8188,10 @@ function initImageGenV2() {
     if (typeof switchView === 'function') switchView('queue');
   });
   const genBtn = document.getElementById('v2GenerateBtn');
-  if (genBtn) genBtn.addEventListener('click', () => { if (typeof submitImage === 'function') submitImage(); });
+  if (genBtn) genBtn.addEventListener('click', () => {
+    fireGenButton(genBtn);
+    if (typeof submitImage === 'function') submitImage();
+  });
 
   // 供 restoreUiState 在恢复表单值后同步胶囊文字
   window.syncImageGenV2Labels = syncImageGenV2Labels;
@@ -8318,7 +8407,7 @@ function initImageEditV2() {
   const queueAll = document.getElementById('ve2QueueAll');
   if (queueAll) queueAll.addEventListener('click', () => { closeAll(); if (typeof switchView === 'function') switchView('queue'); });
   const genBtn = document.getElementById('ve2GenerateBtn');
-  if (genBtn) genBtn.addEventListener('click', () => { if (typeof submitImageEdit === 'function') submitImageEdit(); });
+  if (genBtn) genBtn.addEventListener('click', () => { fireGenButton(genBtn); if (typeof submitImageEdit === 'function') submitImageEdit(); });
 
   window.syncImageEditV2Labels = syncImageEditV2Labels;
   syncImageEditV2Labels();
@@ -8421,6 +8510,8 @@ window.addEventListener('DOMContentLoaded', () => {
   if (typeof renderEditTray === 'function') { renderEditTray('img-edit-main'); renderEditTray('img-edit-ref'); refreshEditPromptThumbs(); }
   syncSwapPromptPreview();
   connectLogs();
+  // 初始化即拉取队列并启动轮询：生图/编辑页的队列角标需随任务增/停/删/完成实时变化
+  if (typeof queueEnsureLoaded === 'function') queueEnsureLoaded();
   // 先拉取本机缓存，再刷新状态（populateSelects 会重建下拉，缓存恢复需在其后）
   refreshAll(true).then(() => {
     restoreUiState();

@@ -52,7 +52,12 @@
       "label": "H3生图",
       "kind": "image",
       "checkpoint": "minimax_h3_image_pruned_int8_convrot.safetensors",
-      "loras": [],
+      "loras": [
+        {
+          "path": "my_lora_mmh3i-000064.safetensors",
+          "weight": 0.8
+        }
+      ],
       "defaults": {
         "steps": 0
       },
