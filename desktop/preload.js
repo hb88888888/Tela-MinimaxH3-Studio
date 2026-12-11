@@ -12,4 +12,8 @@ contextBridge.exposeInMainWorld('telaShell', {
     ipcRenderer.on('win:maximized-change', (_e, value) => cb(value));
   },
   toggleDevTools: () => ipcRenderer.send('win:devtools'),
+  onBackendFailed: (cb) => ipcRenderer.on('backend:failed', (_e, info) => cb(info)),
+  onBackendRetrying: (cb) => ipcRenderer.on('backend:retrying', () => cb()),
+  openBootLog: () => ipcRenderer.send('boot:open-log'),
+  retryBoot: () => ipcRenderer.send('boot:retry'),
 });

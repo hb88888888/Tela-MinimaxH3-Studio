@@ -2282,10 +2282,10 @@
             <div id="vid-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="提示：多参模式下说明每个参考素材的角色（如：<Picture 1> 的侠客与 <Picture 2> 的少女在 <Picture 3> 的竹林里并肩拔剑）；加中文引号可对口型说话" oninput="onPromptEdit()" onpaste="onPromptPaste(event)"></div>
           </div>
           <div class="chips">
-            <span class="chip" onclick="setVideoSubmode('multiref');setVal('vid-prompt', '中景电影镜头，<Picture 1> 中的男主与 <Picture 2> 中的女主在 <Picture 3> 的古风庭院中相对而立，女主微笑着开口说：\"好久不见。\" 伴随轻柔夜风与古琴声')">👥 多参双人对手戏</span>
-            <span class="chip" onclick="setVideoSubmode('multiref');setVal('vid-prompt', '<Picture 1> 中的角色身穿 <Picture 2> 中的服饰，完全复刻 <Video 1> 的镜头运动与动作节奏，光影自然细腻')">👗 多参人物+服装+运镜</span>
-            <span class="chip" onclick="setVal('vid-prompt', '固定中近景镜头，<Picture 1> 中的人物温柔看向镜头，自然开口说道：\"山高路远，这一程我陪你走完。\" 微风拂动发丝，背景伴随轻柔古琴声')">🗣️ 开口说台词</span>
-            <span class="chip" onclick="setVal('vid-prompt', '远景航拍，白衣剑客独立于风雪山巅，披风翻飞，呼啸寒风声 || 骤然切至眼部大特写，剑客猛然睁眼拔剑，清脆金属剑鸣声')">🎬 || 双分镜切镜</span>
+            <span class="chip" onclick="setVideoSubmode('multiref');setVal('vid-prompt', 'Medium cinematic shot. The young man in <Picture 1> and the white-robed girl in <Picture 2> stand facing each other in the ancient courtyard of <Picture 3>, the girl smiles and begins to speak. Gentle night breeze and guqin music. <d>[Chinese] 好久不见。</d>')">👥 多参双人对手戏</span>
+            <span class="chip" onclick="setVideoSubmode('multiref');setVal('vid-prompt', 'The character in <Picture 1> wears the costume from <Picture 2>, fully reproducing the camera movement and action rhythm of <Video 1>, with natural lighting and refined details.')">👗 多参人物+服装+运镜</span>
+            <span class="chip" onclick="setVal('vid-prompt', 'Locked medium close-up shot. The character in <Picture 1> looks gently at the camera and begins to speak. Soft breeze stirs the hair, with light guqin music in the background. <d>[Chinese] 山高路远，这一程我陪你走完。</d>')">🗣️ 开口说台词</span>
+            <span class="chip" onclick="setVal('vid-prompt', 'Wide aerial shot. A white-robed swordsman stands alone on a snowy mountain peak, cloak fluttering in the gale, howling wind and snow. Cuts sharply to an extreme close-up of his eyes as he suddenly opens them and draws the sword, with a crisp metallic ring.')">🎬 || 双分镜切镜</span>
           </div>
         </div>
 
@@ -2532,21 +2532,22 @@
         <div style="font-size:12.5px;color:var(--muted);">
           <b>黄金法则：运镜 + 连续动作 + 声音/台词一起写！</b><br>
           • 写 <code class="k">&lt;Picture 1&gt;</code> 指代你上传的首帧图<br>
-          • 写引号 <code class="k">"中文台词"</code> 让人物对口型说话<br>
+          • 画面描述<b>一律用英文</b>；中文台词写成 <code class="k">&lt;d&gt;[Chinese] 台词原文&lt;/d&gt;</code> 才会对口型、且不被当字幕拦截<br>
           • 写 <code class="k"> || </code>（前后空格）在一条视频里切分镜
         </div>
         <div class="tpl-box">
           <b>让人物开口说中文台词（需传首帧图）：</b><br>
-          固定中近景镜头，&lt;Picture 1&gt; 中的古风女主温柔望向镜头，轻声开口说道："山高路远，这一程我陪你走完。" 微风吹动碎发，伴随轻柔古琴声与竹林风声
+          <span style="color:var(--muted);font-size:12px;">画面描述用英文，中文台词写进 <code class="k">&lt;d&gt;[Chinese] ...&lt;/d&gt;</code>，这样才不会被当作画面字幕拦截。</span><br>
+          Locked medium close-up shot. The ancient-style heroine in &lt;Picture 1&gt; looks gently at the camera and begins to speak. Soft breeze stirs her hair, with light guqin music and bamboo forest wind in the background. &lt;d&gt;[Chinese] 山高路远，这一程我陪你走完。&lt;/d&gt;
           <div style="margin-top:8px;">
-            <button class="btn btn-sm btn-soft" onclick="applyGuideTemplate('video', '固定中近景镜头，<Picture 1> 中的古风女主温柔望向镜头，轻声开口说道：\"山高路远，这一程我陪你走完。\" 微风吹动碎发，伴随轻柔古琴声与竹林风声')">一键填入『有声视频』→</button>
+            <button class="btn btn-sm btn-soft" onclick="applyGuideTemplate('video', 'Locked medium close-up shot. The ancient-style heroine in <Picture 1> looks gently at the camera and begins to speak. Soft breeze stirs her hair, with light guqin music and bamboo forest wind in the background. <d>[Chinese] 山高路远，这一程我陪你走完。</d>')">一键填入『有声视频』→</button>
           </div>
         </div>
         <div class="tpl-box">
           <b>一镜多切大片分镜（推荐选 10~15 秒）：</b><br>
-          远景航拍，白衣剑客独立于风雪山巅，衣袂随狂风翻飞，呼啸风雪声 || 镜头骤然切至眼部大特写，剑客猛然抬眼拔剑出鞘，清脆凌厉的金属剑鸣声
+          Wide aerial shot. A white-robed swordsman stands alone on a snowy mountain peak, cloak fluttering in the gale, howling wind and snow. Cuts sharply to an extreme close-up of his eyes as he suddenly opens them and draws the sword, with a crisp metallic ring.
           <div style="margin-top:8px;">
-            <button class="btn btn-sm btn-soft" onclick="applyGuideTemplate('video', '远景航拍，白衣剑客独立于风雪山巅，衣袂随狂风翻飞，呼啸风雪声 || 镜头骤然切至眼部大特写，剑客猛然抬眼拔剑出鞘，清脆凌厉的金属剑鸣声')">一键填入『有声视频』→</button>
+            <button class="btn btn-sm btn-soft" onclick="applyGuideTemplate('video', 'Wide aerial shot. A white-robed swordsman stands alone on a snowy mountain peak, cloak fluttering in the gale, howling wind and snow. Cuts sharply to an extreme close-up of his eyes as he suddenly opens them and draws the sword, with a crisp metallic ring.')">一键填入『有声视频』→</button>
           </div>
         </div>
       </div>
@@ -2560,16 +2561,16 @@
         <div class="row-2" style="gap:12px;">
           <div class="tpl-box">
             <b>双人同框 + 指定场景（上传图1男主 + 图2女主 + 图3场景）：</b><br>
-            电影中景镜头，&lt;Picture 1&gt; 中的少年与 &lt;Picture 2&gt; 中的白衣少女在 &lt;Picture 3&gt; 的烟雨长廊下并肩避雨，少女转头微笑开口说："雨快停了，我们走吧。" 伴随清晰雨滴落檐声
+            Medium cinematic shot. The young man in &lt;Picture 1&gt; and the white-robed girl in &lt;Picture 2&gt; stand facing each other in the ancient courtyard of &lt;Picture 3&gt;, the girl smiles and begins to speak. Gentle night breeze and guqin music. &lt;d&gt;[Chinese] 好久不见。&lt;/d&gt;
             <div style="margin-top:8px;">
-              <button class="btn btn-sm btn-soft" onclick="applyGuideMultiRef('中景电影镜头，<Picture 1> 中的少年与 <Picture 2> 中的白衣少女在 <Picture 3> 的烟雨长廊下并肩避雨，少女转头微笑开口说：\"雨快停了，我们走吧。\" 伴随清晰雨滴落檐声')">一键切到『多参模式』并填入 →</button>
+              <button class="btn btn-sm btn-soft" onclick="applyGuideMultiRef('Medium cinematic shot. The young man in <Picture 1> and the white-robed girl in <Picture 2> stand facing each other in the ancient courtyard of <Picture 3>, the girl smiles and begins to speak. Gentle night breeze and guqin music. <d>[Chinese] 好久不见。</d>')">一键切到『多参模式』并填入 →</button>
             </div>
           </div>
           <div class="tpl-box">
             <b>首尾帧丝滑变形过渡（上传首帧图 + 尾帧图）：</b><br>
-            平滑推进镜头，从白昼阳光下的古风庭院无缝流转至夜晚万家灯火点亮，灯笼随夜风微微摇曳，伴随轻柔晚风与虫鸣声
+            Smooth dolly-in shot. Seamlessly transitions from a sunlit ancient courtyard in daytime to a night scene with thousands of lights glowing, lanterns swaying in the night breeze, with gentle wind and insect sounds.
             <div style="margin-top:8px;">
-              <button class="btn btn-sm btn-soft" onclick="applyGuideFL2VA('平滑推进镜头，从白昼阳光下的古风庭院无缝流转至夜晚万家灯火点亮，灯笼随夜风微微摇曳，伴随轻柔晚风与虫鸣声')">一键切到『首尾帧模式』并填入 →</button>
+              <button class="btn btn-sm btn-soft" onclick="applyGuideFL2VA('Smooth dolly-in shot. Seamlessly transitions from a sunlit ancient courtyard in daytime to a night scene with thousands of lights glowing, lanterns swaying in the night breeze, with gentle wind and insect sounds.')">一键切到『首尾帧模式』并填入 →</button>
             </div>
           </div>
         </div>

@@ -42,11 +42,62 @@
   .boot-sub { font-size: 12px; color: var(--muted); min-height: 18px; }
   .boot-dots::after { content: ''; animation: dots 1.4s steps(4,end) infinite; }
   @keyframes dots { 0%{content:''} 25%{content:'·'} 50%{content:'··'} 75%{content:'···'} 100%{content:''} }
+  .hidden { display: none !important; }
+  .boot-fail { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 78%; }
+  .fail-icon {
+    width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: rgba(239,68,68,.14); color: #ef4444; font-size: 28px; font-weight: 700;
+  }
+  .fail-title { font-size: 17px; font-weight: 700; color: #ef4444; }
+  .fail-reason { font-size: 13px; color: var(--text); max-width: 620px; line-height: 1.6; }
+  .fail-log {
+    width: 100%; max-height: 200px; overflow: auto; text-align: left; font-family: Consolas, "Courier New", monospace;
+    font-size: 11.5px; line-height: 1.55; color: var(--text); background: var(--subtle);
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0; white-space: pre-wrap; word-break: break-all;
+    -webkit-app-region: no-drag;
+  }
+  .fail-actions { display: flex; gap: 10px; -webkit-app-region: no-drag; }
+  .fail-actions button {
+    -webkit-app-region: no-drag; cursor: pointer; font-size: 13px; font-family: inherit;
+    padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text);
+  }
+  .fail-actions button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
 </style>
 </head>
 <body>
-  <div class="boot-ring"></div>
-  <div class="boot-title">TELA STUDIO</div>
-  <div class="boot-sub" id="bootSub">正在启动中台服务<span class="boot-dots"></span></div>
+  <div id="bootNormal">
+    <div class="boot-ring"></div>
+    <div class="boot-title">TELA STUDIO</div>
+    <div class="boot-sub" id="bootSub">正在启动中台服务<span class="boot-dots"></span></div>
+  </div>
+  <div id="bootFail" class="boot-fail hidden">
+    <div class="fail-icon">!</div>
+    <div class="fail-title">中台服务启动失败</div>
+    <div class="fail-reason" id="failReason"></div>
+    <pre class="fail-log" id="failLog"></pre>
+    <div class="fail-actions">
+      <button type="button" onclick="retryBoot()">重新尝试启动</button>
+      <button type="button" class="primary" onclick="openBootLog()">打开完整日志文件</button>
+    </div>
+  </div>
+  <script>
+    var shell = window.telaShell || {};
+    function showFail(info) {
+      document.getElementById('bootNormal').classList.add('hidden');
+      document.getElementById('bootFail').classList.remove('hidden');
+      document.getElementById('failReason').textContent = info.reason || '中台服务未能在 17860 端口就绪';
+      document.getElementById('failLog').textContent = info.logTail || '（日志为空）';
+    }
+    function showRetrying() {
+      document.getElementById('bootFail').classList.add('hidden');
+      document.getElementById('bootNormal').classList.remove('hidden');
+      document.getElementById('bootSub').innerHTML = '正在重新启动中台服务<span class="boot-dots"></span>';
+    }
+    function retryBoot() { if (shell.retryBoot) shell.retryBoot(); else location.reload(); }
+    function openBootLog() { if (shell.openBootLog) shell.openBootLog(); }
+    if (shell.onBackendFailed) shell.onBackendFailed(showFail);
+    if (shell.onBackendRetrying) shell.onBackendRetrying(showRetrying);
+  </script>
 </body>
 </html>
