@@ -17,6 +17,10 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+---
+
+## [1.4.0] - 2026-12-12
+
 ### Added
 
 - 客户端启动失败诊断：后端 3 分钟未就绪或启动脚本意外退出时，启动页不再无限转圈，改为显示失败原因 + backend.log 尾部日志，并提供「重新尝试启动」「打开完整日志文件」按钮；针对后端极快失败导致 boot 页尚未加载完、事件丢失的情况增加 did-finish-load 补发兜底（Issue #1）
@@ -297,7 +301,8 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.3...v1.2.4
