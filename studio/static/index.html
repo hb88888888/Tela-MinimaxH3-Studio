@@ -113,6 +113,27 @@
   .status-pill.ok { background: var(--green-soft); color: var(--green); border-color: #a7f3d0; }
   .status-pill.warn { background: var(--amber-soft); color: var(--amber); border-color: #fde68a; }
 
+  /* 顶栏引擎常驻状态点：idle 未加载 / starting 加载中 / running 常驻中 */
+  .serve-pill { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border:1px solid var(--border); border-radius:999px; background:var(--subtle); color:var(--muted); font-size:12px; font-weight:600; white-space:nowrap; flex-shrink:0; }
+  .serve-pill::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+  .serve-pill.running { color:var(--green); border-color:var(--green); background:var(--green-soft); }
+  .serve-pill.running::before { animation: mcpPulse 2.2s ease-out infinite; }
+  .serve-pill.starting { color:var(--amber); border-color:var(--amber); background:var(--amber-soft); }
+  .serve-pill.starting::before { animation: mcpPulse 1.1s ease-out infinite; }
+  .serve-pill.rendering { color:var(--primary); border-color:var(--primary); background:var(--primary-soft); }
+  .serve-pill.rendering::before { animation: mcpPulse 1.4s ease-out infinite; }
+  /* 状态点后的感叹号：hover 弹出说明卡（对齐 MCP 悬浮窗风格） */
+  .serve-wrap { position:relative; display:inline-flex; align-items:center; flex-shrink:0; }
+  .serve-info { display:inline-flex; align-items:center; justify-content:center; width:14px; height:14px; margin-left:1px; border-radius:50%; border:1px solid currentColor; font-size:10px; font-weight:700; line-height:1; cursor:pointer; opacity:.7; flex:none; }
+  .serve-info:hover, .serve-info:focus { opacity:1; outline:none; }
+  /* 悬浮窗挂在 wrapper 上（不在胶囊内，避开 overflow:hidden），由 JS 加 .show 显示 */
+  .serve-tip { display:none; position:absolute; top:calc(100% + 10px); left:0; width:320px; z-index:60; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:10px; box-shadow:0 12px 36px rgba(0,0,0,.22); padding:12px 14px; font-size:12px; line-height:1.8; font-weight:400; white-space:normal; }
+  .serve-wrap.show-tip .serve-tip { display:block; }
+  .serve-tip::after { content:''; position:absolute; top:-11px; left:0; right:0; height:11px; background:transparent; }
+  .serve-tip::before { content:''; position:absolute; top:-5px; left:22px; width:8px; height:8px; background:var(--card); border-left:1px solid var(--border); border-top:1px solid var(--border); transform:rotate(45deg); }
+  .serve-tip b { display:block; font-size:13px; font-weight:600; margin-bottom:4px; color:var(--text); }
+  .serve-tip .serve-tip-meta { margin-top:8px; padding-top:8px; border-top:1px solid var(--border); color:var(--muted); font-size:11px; }
+
   /* 顶栏 MCP 状态：单胶囊按状态变色，圆点带呼吸光圈 */
   .mcp-wrap { position: relative; display: flex; align-items: center; margin-left: auto; }
   .mcp-pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--subtle); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -156,6 +177,7 @@
   html.electron-shell .brand-area { flex-shrink: 0; }
   html.electron-shell .status-pill { flex-shrink: 1; min-width: 0; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   html.electron-shell .mcp-wrap { flex-shrink: 0; }
+  html.electron-shell .serve-pill { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   html.electron-shell .perf-box { flex: 0 1 auto; min-width: 0; overflow: hidden; }
   html.electron-shell .perf-metric, html.electron-shell .perf-metric.perf-mem { flex-shrink: 1; min-width: 0; }
   html.electron-shell .win-controls { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); margin-left: 0; padding-left: 0; border-left: none; flex: 0 0 auto; }
@@ -163,6 +185,9 @@
   html.electron-shell .topbar input,
   html.electron-shell .topbar select,
   html.electron-shell .topbar .status-pill,
+  html.electron-shell .topbar .serve-pill,
+  html.electron-shell .topbar .serve-info,
+  html.electron-shell .topbar .serve-tip,
   html.electron-shell .topbar .mcp-wrap,
   html.electron-shell .topbar .perf-box { -webkit-app-region: no-drag; }
   .win-controls { display: none; align-items: center; gap: 6px; margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--border); }
@@ -878,6 +903,9 @@
   /* 覆盖 .v2-image 基类的 min-height:372px：允许工具台收缩进卡片，避免撑出卡片滚动条、顶掉生成按钮 */
   #img-box-gen.v2-image { flex: 1 1 auto; min-height: 0; }
   #img-box-edit.v2-image { flex: 1 1 auto; min-height: 0; }
+  /* 视频页：与生图/编辑同构的高度链，提示词框吸收剩余空间，生成按钮钉在卡片底部 */
+  .left-stack > .card > #panel-video { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #vid-box-v2.v2-image { flex: 1 1 auto; min-height: 0; }
   .right-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
   /* 右列作品卡撑满，使底部与左列画廊卡齐平；展示区 flex 撑满且高度恒定 */
   .right-stack .work-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -1170,8 +1198,8 @@
   .log-drawer-body .console-pre { flex: 1; height: auto; min-height: 0; }
   .log-drawer-foot { padding: 8px 16px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
 
-  /* 放大查看弹窗：左3 右2，宽≥1650px、高≥97vh */
-  .modal-card.zoom-card { width: max(1650px, 88vw); height: 97vh; max-width: 97vw; max-height: 97vh; display: flex; flex-direction: column; overflow: hidden; }
+  /* 放大查看弹窗：左3 右2，宽≥1450px、高≥87vh（整体同比缩小一档） */
+  .modal-card.zoom-card { width: max(1450px, 78vw); height: 87vh; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; }
   .zoom-layout { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; flex: 1; min-height: 0; }
   .zoom-left { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .zoom-media-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
@@ -1496,8 +1524,8 @@
   .v2-image #v2ModelLabel, .v2-image .v2-model-label { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
   .v2-image #v2ModelTool .mono, .v2-image #v2ModelTool .v2-chev, .v2-image .v2-model-tool .mono, .v2-image .v2-model-tool .v2-chev { flex:0 0 auto; }
   /* 工具栏方案按钮内的图标：机器人 emoji 或 MiniMax logo 统一尺寸，左对齐 */
-  .v2-image #v2ModelIco, .v2-image .v2-model-ico-btn { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; font-size:14px; overflow:hidden; border-radius:5px; flex:0 0 18px; }
-  .v2-image #v2ModelIco img, .v2-image .v2-model-ico-btn img { width:18px; height:18px; object-fit:cover; display:block; border-radius:5px; }
+  .v2-image #v2ModelIco, .v2-image #vd2ModelIco, .v2-image .v2-model-ico-btn { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; font-size:14px; overflow:hidden; border-radius:5px; flex:0 0 18px; }
+  .v2-image #v2ModelIco img, .v2-image #vd2ModelIco img, .v2-image .v2-model-ico-btn img { width:18px; height:18px; object-fit:cover; display:block; border-radius:5px; }
   .v2-image .v2-chev { color:var(--v2-faint); font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px; }
   .v2-image .v2-icon {
     position:relative;
@@ -1668,6 +1696,69 @@
     .v2-image.v2-edit .ve2-assets { grid-template-columns:1fr; }
     .v2-image.v2-edit .ve2-divider { height:1px; margin:4px 0; border-left:0; border-top:1px dashed var(--v2-line); }
   }
+
+  /* ===== 视频生成 v2 工具台：与文生图同构（方案 / 参数 / 音轨 / 高级 / 队列 / 生成） =====
+     作用域 .v2-video 复用 .v2-image 的全部变量与样式，仅补充视频专属外观。 */
+  .v2-image.v2-video { min-height:0; }
+  /* 视频方案按钮：适度拉长，超长方案名省略号隐藏 */
+  .v2-image.v2-video #vd2ModelTool { width:196px; flex:0 0 196px; }
+  .v2-image.v2-video #vd2ModelLabel { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+  /* 子模式切换行：与生图子模式同行保持一致 */
+  .v2-image.v2-video .v2-vsub-row { display:flex; gap:8px; padding:14px 14px 0; flex-wrap:wrap; flex:0 0 auto; }
+  .v2-image.v2-video .v2-vsub-row .seg-item { flex:0 0 auto; }
+  /* 素材区：沿用现有上传/托盘 DOM，统一到 v2 表面与发丝边框；不吸收高度 */
+  .v2-image.v2-video .v2-vassets { padding:14px 14px 0; display:flex; flex-direction:column; gap:10px; flex:0 0 auto; }
+  .v2-image.v2-video .v2-vassets .step-block { margin:0; }
+  .v2-image.v2-video .v2-vassets .tip-inline { margin:0; background:var(--v2-surface-2); border-color:var(--v2-line); color:var(--v2-muted); }
+  .v2-image.v2-video .v2-vassets .tip-inline b { color:var(--v2-text); }
+  .v2-image.v2-video .v2-vassets .dropzone { background:var(--v2-input-bg); border-color:var(--v2-line); border-radius:10px; }
+  .v2-image.v2-video .v2-vassets .dropzone:hover { border-color:var(--v2-accent); background:var(--v2-accent-soft); }
+  .v2-image.v2-video .v2-vassets .ref-tray { min-height:56px; border-color:var(--v2-line); }
+  .v2-image.v2-video .v2-vassets .ref-item { background:var(--v2-surface); border-color:var(--v2-line); box-shadow:none; border-radius:8px; }
+  /* 提示词区：保留富文本编辑器，套 v2 外观；弹性填满剩余高度并撑满宽度 */
+  .v2-image.v2-video .v2-vprompt-wrap { position:relative; padding:14px 14px 0; flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  .v2-image.v2-video .v2-vprompt-wrap .v2-mini-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; flex:0 0 auto; }
+  .v2-image.v2-video .v2-vprompt-wrap .chip { border-color:var(--v2-line); background:var(--v2-surface); color:var(--v2-muted); }
+  .v2-image.v2-video .v2-vprompt-wrap .chip:hover { color:var(--v2-accent); border-color:var(--v2-accent); background:var(--v2-accent-soft); }
+  /* chips 紧贴提示词框下方，一行排列不占高 */
+  .v2-image.v2-video .v2-vprompt-wrap .chips { flex:0 0 auto; margin-top:8px; max-height:58px; overflow-y:auto; }
+  .v2-image.v2-video .v2-vprompt-wrap .prompt-editor { flex:1 1 auto; min-height:80px; display:flex; }
+  .v2-image.v2-video #vid-prompt.prompt-input.prompt-edit {
+    width:100%; flex:1 1 auto; min-height:80px; max-height:none; height:auto; resize:none; overflow-y:auto;
+    border:1px solid var(--v2-line); border-radius:10px; background:var(--v2-input-bg);
+    color:var(--v2-text); -webkit-text-fill-color:var(--v2-text); caret-color:var(--v2-accent);
+    padding:13px 15px 20px; font-size:12.5px; line-height:1.85; outline:none;
+    box-shadow:none; transition:border-color 180ms ease-out, background 180ms ease-out;
+  }
+  .v2-image.v2-video #vid-prompt.prompt-input.prompt-edit:focus { border-color:var(--v2-accent); box-shadow:none; outline:none; }
+  /* 音轨按钮悬浮窗：复用 .v2-pop + .v2-model-row 布局 */
+  .v2-image.v2-video .v2-audio-pop { width:460px; max-width:calc(100vw - 48px); }
+  .v2-image.v2-video .v2-audio-head { display:flex; align-items:center; justify-content:space-between; padding:2px 6px 8px; }
+  .v2-image.v2-video .v2-audio-head b { font-size:12px; font-weight:600; }
+  .v2-image.v2-video .v2-audio-head span { color:var(--v2-faint); font-size:10px; }
+  .v2-image.v2-video .v2-audio-row .v2-model-ico svg { width:18px; height:18px; }
+  /* 外部音频：单独一列，标签独占一行，文件行与删除按钮独占一行 */
+  .v2-image.v2-video .v2-audio-file { padding:10px 6px 2px; margin-top:6px; border-top:1px solid var(--v2-line-soft); }
+  .v2-image.v2-video .v2-audio-file .v2-file-label { display:block; font-size:11.5px; color:var(--v2-muted); margin-bottom:8px; }
+  .v2-image.v2-video .v2-audio-file .v2-file-row { display:flex; gap:8px; align-items:center; }
+  .v2-image.v2-video .v2-audio-file .v2-file-name { flex:1 1 auto; min-width:0; font-size:11.5px; color:var(--v2-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .v2-image.v2-video .v2-audio-file .v2-file-del {
+    flex:0 0 auto; width:28px; height:28px; border-radius:7px; border:1px solid var(--v2-line);
+    background:var(--v2-surface-2); color:var(--v2-muted); cursor:pointer; font-size:15px; line-height:1;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .v2-image.v2-video .v2-audio-file .v2-file-del:hover { color:#ef4444; border-color:#ef4444; background:var(--v2-accent-soft); }
+  /* 高级微调抽屉：视频专属字段（模型 / LoRA / 步数 / 种子 / 附加参数） */
+  .v2-image.v2-video .v2-drawer { max-height:70vh; overflow-y:auto; }
+  .v2-image.v2-video .v2-drawer .v2-field { margin-bottom:10px; }
+  .v2-image.v2-video .v2-drawer .v2-field > .label-sm { display:block; margin-bottom:5px; font-size:11px; color:var(--v2-muted); }
+  .v2-image.v2-video .v2-drawer input[type=number],
+  .v2-image.v2-video .v2-drawer input[type=text] {
+    width:100%; height:34px; border:1px solid var(--v2-line); border-radius:8px;
+    background:var(--v2-bg); color:var(--v2-text); padding:0 9px; font:inherit; font-size:11.5px; outline:none;
+  }
+  .v2-image.v2-video .v2-drawer input:focus { border-color:var(--v2-accent); }
+  .v2-image.v2-video .v2-drawer .wf-lora-sec { margin-top:4px; }
 </style>
 </head>
 <body>
@@ -1706,6 +1797,11 @@
     <img class="brand-logo brand-logo-dark" src="/static/brand/brand_dark.png?v=2" alt="Tela Studio">
     <span class="status-pill" id="topStatusPill" onclick="openModal('modelsModal')">正在检测环境...</span>
   </div>
+
+  <span class="serve-wrap" id="serveWrap">
+    <span class="serve-pill idle" id="servePill"><span id="servePillLabel">引擎待命</span><span class="serve-info" id="serveInfo" tabindex="0" role="button" aria-label="引擎状态说明">!</span></span>
+    <span class="serve-tip" id="serveTip"><b>引擎待命</b>引擎空闲。普通文生图时会自动拉起常驻服务，同模型连续生成直接复用、无需重复加载；视频/换人生成走独立渲染进程，用完即释放显存。</span>
+  </span>
 
   <div class="mcp-wrap" id="mcpWrap">
     <div class="mcp-pill stopped" id="mcpPill" tabindex="0" role="button" aria-label="MCP 服务状态">
@@ -2205,14 +2301,15 @@
 
       <!-- ================= PANEL 3: VIDEO & OMNI MULTI-REF ================= -->
       <div id="panel-video" class="hidden">
-        <div class="step-block">
-          <div class="step-title"><span><span class="step-num">1</span>选择 H3 原生视频模式</span></div>
-          <div class="seg-row">
-            <button type="button" class="seg-item active" id="vsub-standard" onclick="setVideoSubmode('standard')">✨ 文生 / 单图</button>
-            <button type="button" class="seg-item" id="vsub-multiref" onclick="setVideoSubmode('multiref')">🧩 多参组合 (Ref2VA)</button>
-            <button type="button" class="seg-item" id="vsub-fl2va" onclick="setVideoSubmode('fl2va')">🎞️ 首尾帧 (FL2VA)</button>
+        <div id="vid-box-v2" class="v2-image v2-video">
+          <div class="v2-vsub-row">
+            <div class="seg-row">
+              <button type="button" class="seg-item active" id="vsub-standard" onclick="setVideoSubmode('standard')">✨ 文生 / 单图</button>
+              <button type="button" class="seg-item" id="vsub-multiref" onclick="setVideoSubmode('multiref')">🧩 多参组合 (Ref2VA)</button>
+              <button type="button" class="seg-item" id="vsub-fl2va" onclick="setVideoSubmode('fl2va')">🎞️ 首尾帧 (FL2VA)</button>
+            </div>
           </div>
-        </div>
+          <div class="v2-vassets">
 
         <!-- Submode Box A: Standard optional 1 image -->
         <div class="step-block" id="vid-box-standard">
@@ -2268,64 +2365,163 @@
             </div>
           </div>
         </div>
+          </div><!-- /v2-vassets -->
 
-        <div class="step-block">
-          <div class="step-title">
-            <span><span class="step-num">2</span>写动作、关系与声音/台词</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn btn-sm" onclick="appendMultiShot()">➕ 切分镜 ||</button>
-              <button type="button" class="btn btn-sm" title="保留你已写的正文，智能包裹进 H3 官方结构模板" onclick="insertStandardTemplate('video')">📋 套用 H3 结构模板</button>
-              <button type="button" class="btn btn-sm btn-soft hidden" id="aiBtn-video" onclick="aiAssistPrompt('video')" title="AI 看参考图写完整提示词：多参自动写六段式并标好 &lt;Picture N&gt; / &lt;Subject N&gt;，首尾帧自动写过渡；没有参考图时扩写草稿">🤖 AI 写提示词</button>
-            </div>
+          <div class="v2-vprompt-wrap">
+          <div class="v2-mini-row">
+            <button type="button" class="v2-mini" onclick="appendMultiShot()">➕ 切分镜 ||</button>
+            <button type="button" class="v2-mini" title="保留你已写的正文，智能包裹进 H3 官方结构模板" onclick="insertStandardTemplate('video')">📋 套用 H3 结构模板</button>
+            <button type="button" class="v2-mini hidden" id="aiBtn-video" onclick="aiAssistPrompt('video')" title="AI 看参考图写完整提示词：多参自动写六段式并标好 &lt;Picture N&gt; / &lt;Subject N&gt;，首尾帧自动写过渡；没有参考图时扩写草稿">🤖 AI 写提示词</button>
           </div>
           <div class="prompt-editor">
             <div id="vid-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="提示：多参模式下说明每个参考素材的角色（如：<Picture 1> 的侠客与 <Picture 2> 的少女在 <Picture 3> 的竹林里并肩拔剑）；加中文引号可对口型说话" oninput="onPromptEdit()" onpaste="onPromptPaste(event)"></div>
           </div>
-          <div class="chips">
-            <span class="chip" onclick="setVideoSubmode('multiref');setVal('vid-prompt', 'Medium cinematic shot. The young man in <Picture 1> and the white-robed girl in <Picture 2> stand facing each other in the ancient courtyard of <Picture 3>, the girl smiles and begins to speak. Gentle night breeze and guqin music. <d>[Chinese] 好久不见。</d>')">👥 多参双人对手戏</span>
-            <span class="chip" onclick="setVideoSubmode('multiref');setVal('vid-prompt', 'The character in <Picture 1> wears the costume from <Picture 2>, fully reproducing the camera movement and action rhythm of <Video 1>, with natural lighting and refined details.')">👗 多参人物+服装+运镜</span>
-            <span class="chip" onclick="setVal('vid-prompt', 'Locked medium close-up shot. The character in <Picture 1> looks gently at the camera and begins to speak. Soft breeze stirs the hair, with light guqin music in the background. <d>[Chinese] 山高路远，这一程我陪你走完。</d>')">🗣️ 开口说台词</span>
-            <span class="chip" onclick="setVal('vid-prompt', 'Wide aerial shot. A white-robed swordsman stands alone on a snowy mountain peak, cloak fluttering in the gale, howling wind and snow. Cuts sharply to an extreme close-up of his eyes as he suddenly opens them and draws the sword, with a crisp metallic ring.')">🎬 || 双分镜切镜</span>
+          <div class="chips" id="vid-chips">
+            <span class="chip" data-subs="multiref" onclick="setVal('vid-prompt', 'Medium cinematic shot. The young man in <Picture 1> and the white-robed girl in <Picture 2> stand facing each other in the ancient courtyard of <Picture 3>, the girl smiles and begins to speak. Gentle night breeze and guqin music. <d>[Chinese] 好久不见。</d>')">👥 多参双人对手戏</span>
+            <span class="chip" data-subs="multiref" onclick="setVal('vid-prompt', 'The character in <Picture 1> wears the costume from <Picture 2>, fully reproducing the camera movement and action rhythm of <Video 1>, with natural lighting and refined details.')">👗 多参人物+服装+运镜</span>
+            <span class="chip" data-subs="standard,multiref" onclick="setVal('vid-prompt', 'Locked medium close-up shot. The character in <Picture 1> looks gently at the camera and begins to speak. Soft breeze stirs the hair, with light guqin music in the background. <d>[Chinese] 山高路远，这一程我陪你走完。</d>')">🗣️ 开口说台词</span>
+            <span class="chip" data-subs="standard,multiref" onclick="setVal('vid-prompt', 'Wide aerial shot. A white-robed swordsman stands alone on a snowy mountain peak, cloak fluttering in the gale, howling wind and snow. Cuts sharply to an extreme close-up of his eyes as he suddenly opens them and draws the sword, with a crisp metallic ring.')">🎬 || 双分镜切镜</span>
+            <span class="chip" data-subs="fl2va" onclick="setVal('vid-prompt', 'Continuous smooth camera motion transitioning from the first frame to the last frame, with natural physical changes and lighting evolution, synchronized ambient sound.')">🎞️ 首尾帧丝滑过渡</span>
           </div>
         </div>
 
-        <!-- 数据源：后端 submitVideo 读取这两个隐藏 input，值格式保持不变 -->
-        <input type="hidden" id="vid-size" value="640x352" />
-        <input type="hidden" id="vid-seconds" value="5" />
+          <!-- 底部工具栏：方案 / 参数(比例·分辨率·时长·数量) / 音轨(喇叭) / 高级 / 队列 / 生成 -->
+          <div class="v2-toolbar">
+            <button type="button" class="v2-tool" id="vd2ModelTool">
+              <span class="mono" id="vd2ModelIco">🤖</span><span id="vd2ModelLabel">自动推荐方案（默认）</span>
+            </button>
+            <button type="button" class="v2-tool" id="vd2SetTool">
+              <span class="mono" id="vd2RatioLabel">16:9</span>
+              <span class="mono" id="vd2ResLabel">360p</span>
+              <span class="mono" id="vd2SecLabel">5秒</span>
+              <span class="mono" id="vd2BatchLabel">1条</span>
+            </button>
+            <!-- 音轨按钮：插在「比例方按钮」与「高级微调方按钮」之间 -->
+            <button type="button" class="v2-icon" id="vd2AudioTool" title="音轨模式：AI 同步生成 32kHz 立体声" aria-label="音轨模式">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            </button>
+            <button type="button" class="v2-icon" id="vd2AdvTool" title="高级设置" aria-label="高级设置">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+            </button>
+            <button type="button" class="v2-icon" id="vd2QueueTool" title="任务队列" aria-label="任务队列">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+              <span class="v2-queue-badge" id="vd2QueueBadge"></span>
+            </button>
+            <button type="button" class="v2-primary" id="vd2GenerateBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2 5 13.2h5.2L9.8 22 19 10.4h-5.3L13.4 2Z"/></svg><span>生成</span></button>
 
-        <div class="step-block">
-          <div class="step-title"><span><span class="step-num">3</span>选择画幅比例</span></div>
+            <!-- 方案弹层：数据来自 wf video 类型方案 -->
+            <div class="v2-pop v2-model-pop" id="vd2ModelPop" role="menu"></div>
+
+            <!-- 参数弹层：比例 / 分辨率 / 时长 / 数量 -->
+            <div class="v2-pop v2-set-pop" id="vd2SetPop" role="dialog" aria-label="视频参数">
+              <div class="v2-group" data-group="ratio">
+                <h4>画幅比例</h4>
+                <div class="v2-ratio-grid" id="vd2RatioGrid"></div>
+              </div>
+              <div class="v2-group" data-group="res">
+                <h4>清晰度（短边）</h4>
+                <div class="v2-ratio-grid v2-grid-3" id="vd2ResGrid">
+                  <button type="button" class="v2-opt" data-res="360">360p</button>
+                  <button type="button" class="v2-opt" data-res="480">480p</button>
+                  <button type="button" class="v2-opt" data-res="720">720p</button>
+                  <button type="button" class="v2-opt" data-res="840">840p</button>
+                  <button type="button" class="v2-opt" data-res="960">960p</button>
+                  <button type="button" class="v2-opt" data-res="1080">1080p</button>
+                </div>
+              </div>
+              <div class="v2-group" data-group="seconds">
+                <h4>时长（3–20 秒）</h4>
+                <div class="v2-ratio-grid v2-grid-4" id="vd2SecGrid">
+                  <button type="button" class="v2-opt" data-sec="3">3秒</button>
+                  <button type="button" class="v2-opt" data-sec="5">5秒</button>
+                  <button type="button" class="v2-opt" data-sec="8">8秒</button>
+                  <button type="button" class="v2-opt" data-sec="10">10秒</button>
+                  <button type="button" class="v2-opt" data-sec="15">15秒</button>
+                  <button type="button" class="v2-opt" data-sec="20">20秒</button>
+                  <button type="button" class="v2-opt" data-sec="custom">自定义</button>
+                </div>
+                <div id="vd2SecCustomWrap" class="v2-hidden" style="margin-top:8px;">
+                  <input type="range" id="vid-seconds-range" min="3" max="20" step="1" value="5" oninput="pickVideoSeconds(this.value)" style="width:100%;" />
+                  <span class="dur-val" id="vid-seconds-label">5 秒</span>
+                </div>
+              </div>
+              <div class="v2-group" data-group="batch">
+                <h4>一次生成</h4>
+                <div class="v2-ratio-grid v2-grid-4" id="vd2BatchGrid">
+                  <button type="button" class="v2-opt" data-count="1">1条</button>
+                  <button type="button" class="v2-opt" data-count="2">2条</button>
+                  <button type="button" class="v2-opt" data-count="4">4条</button>
+                  <button type="button" class="v2-opt" data-count="8">8条</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 音轨悬浮窗：点喇叭按钮弹出，复用原 vid-audio 下拉的四个值 -->
+            <div class="v2-pop v2-audio-pop" id="vd2AudioPop" role="dialog" aria-label="音轨模式">
+              <div class="v2-audio-head"><b>🔊 音轨模式</b><span>输出声音来源</span></div>
+              <div class="v2-model-row" data-audio="generate"><span class="v2-model-ico">🎧</span><span><span class="v2-model-name">AI 同步生成</span><span class="v2-model-sub">32kHz 立体声 · 台词对口型</span></span></div>
+              <div class="v2-model-row" data-audio="forced"><span class="v2-model-ico">🎬</span><span><span class="v2-model-name">继承参考视频原声</span><span class="v2-model-sub">多参含视频时保留原声</span></span></div>
+              <div class="v2-model-row" data-audio="custom_file"><span class="v2-model-ico">🎵</span><span><span class="v2-model-name">上传外部音频驱动</span><span class="v2-model-sub">用 --audio 文件作为原声</span></span></div>
+              <div class="v2-model-row" data-audio="none"><span class="v2-model-ico">🔇</span><span><span class="v2-model-name">静音输出</span><span class="v2-model-sub">不生成任何声音</span></span></div>
+              <div class="v2-audio-file hidden" id="vid-custom-audio-wrap">
+                <span class="v2-file-label">外部配音/音乐音频文件 (.mp3 / .wav / .m4a)</span>
+                <div class="v2-file-row">
+                  <button type="button" class="v2-mini" onclick="document.getElementById('file-vid-audio').click()">🎵 选择音频文件</button>
+                  <span class="v2-file-name" id="vid-audio-filename">尚未选择音频</span>
+                  <button type="button" class="v2-file-del hidden" id="vid-audio-clear" title="删除已上传的外部音频" aria-label="删除已上传的外部音频" onclick="clearVideoAudio(event)">×</button>
+                  <input type="file" id="file-vid-audio" accept="audio/*" class="hidden" onchange="handleAudioFilePicked(event)" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 任务队列弹层 -->
+            <div class="v2-pop v2-queue-pop" id="vd2QueuePop" role="dialog" aria-label="任务队列">
+              <div class="v2-queue-head">
+                <b>任务队列</b>
+                <span class="v2-qcount" id="vd2QueueCount"></span>
+                <button type="button" class="v2-qall" id="vd2QueueAll">查看全部 →</button>
+              </div>
+              <div id="vd2QueueMiniList"></div>
+            </div>
+
+            <!-- 高级微调抽屉 -->
+            <div class="v2-drawer" id="vd2Drawer" role="dialog" aria-label="高级微调">
+              <h4>高级微调</h4>
+              <div class="v2-seg-row" role="group" aria-label="种子模式">
+                <button type="button" class="v2-seg active" data-seed="random">随机种子</button>
+                <button type="button" class="v2-seg" data-seed="fixed">固定种子</button>
+              </div>
+              <div id="vd2SeedFixedWrap" class="v2-hidden">
+                <input type="number" id="vd2FixedSeed" value="1489" aria-label="固定种子数值" />
+              </div>
+              <!-- vid-seed 为提交/状态缓存读取字段，界面上已改为随机/固定分段，隐藏保留 -->
+              <input type="hidden" id="vid-seed" value="-1" />
+            </div>
+          </div><!-- /v2-toolbar -->
+        </div><!-- /vid-box-v2 -->
+
+        <!-- 隐藏数据源：后端 submitVideo / UI 状态缓存仍读写这些字段，值格式保持不变 -->
+        <div class="hidden">
+          <input type="hidden" id="vid-size" value="640x352" />
+          <input type="hidden" id="vid-seconds" value="5" />
+          <input type="number" id="vid-batch-count" value="1" min="1" max="1000" />
+          <select id="vid-audio" onchange="toggleCustomAudioBox()">
+            <option value="generate">AI 同步生成 32kHz 立体声</option>
+            <option value="forced">继承参考视频原声 (多参含视频时)</option>
+            <option value="custom_file">🎵 上传外部音频驱动 (--audio 文件)</option>
+            <option value="none">静音输出</option>
+          </select>
           <div class="ratio-picker" id="vid-ratio-picker">
-            <button type="button" class="ratio-tile active" data-ratio="16:9" data-size="1280x704" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:52px;height:29px;"></span><span class="ratio-label">16:9</span>
-            </button>
-            <button type="button" class="ratio-tile" data-ratio="1:1" data-size="1024x1024" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:38px;height:38px;"></span><span class="ratio-label">1:1</span>
-            </button>
-            <button type="button" class="ratio-tile" data-ratio="3:4" data-size="960x1280" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:31px;height:42px;"></span><span class="ratio-label">3:4</span>
-            </button>
-            <button type="button" class="ratio-tile" data-ratio="4:3" data-size="1280x960" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:42px;height:31px;"></span><span class="ratio-label">4:3</span>
-            </button>
-            <button type="button" class="ratio-tile" data-ratio="9:16" data-size="736x1312" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:29px;height:52px;"></span><span class="ratio-label">9:16</span>
-            </button>
-            <button type="button" class="ratio-tile" data-ratio="2:3" data-size="832x1248" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:32px;height:48px;"></span><span class="ratio-label">2:3</span>
-            </button>
-            <button type="button" class="ratio-tile" data-ratio="3:2" data-size="1248x832" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:48px;height:32px;"></span><span class="ratio-label">3:2</span>
-            </button>
-            <button type="button" class="ratio-tile" data-ratio="21:9" data-size="1344x576" onclick="pickVideoRatio(this)">
-              <span class="ratio-frame" style="width:54px;height:23px;"></span><span class="ratio-label">21:9</span>
-            </button>
+            <button type="button" class="ratio-tile active" data-ratio="16:9" data-size="1280x704" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">16:9</span></button>
+            <button type="button" class="ratio-tile" data-ratio="1:1" data-size="1024x1024" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">1:1</span></button>
+            <button type="button" class="ratio-tile" data-ratio="3:4" data-size="960x1280" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">3:4</span></button>
+            <button type="button" class="ratio-tile" data-ratio="4:3" data-size="1280x960" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">4:3</span></button>
+            <button type="button" class="ratio-tile" data-ratio="9:16" data-size="736x1312" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">9:16</span></button>
+            <button type="button" class="ratio-tile" data-ratio="2:3" data-size="832x1248" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">2:3</span></button>
+            <button type="button" class="ratio-tile" data-ratio="3:2" data-size="1248x832" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">3:2</span></button>
+            <button type="button" class="ratio-tile" data-ratio="21:9" data-size="1344x576" onclick="pickVideoRatio(this)"><span class="ratio-frame"></span><span class="ratio-label">21:9</span></button>
           </div>
           <div class="ratio-meta" id="vid-ratio-meta">当前：16:9 横屏 · 360p · 640×352</div>
-        </div>
-
-        <div class="step-block">
-          <div class="step-title"><span><span class="step-num">4</span>选择分辨率（默认 360p）</span></div>
           <div class="res-picker" id="vid-res-picker">
             <button type="button" class="res-pill active" data-res="360" onclick="pickVideoResolution(this)">360p</button>
             <button type="button" class="res-pill" data-res="480" onclick="pickVideoResolution(this)">480p</button>
@@ -2334,71 +2530,16 @@
             <button type="button" class="res-pill" data-res="960" onclick="pickVideoResolution(this)">960p</button>
             <button type="button" class="res-pill" data-res="1080" onclick="pickVideoResolution(this)">1080p</button>
           </div>
+          <div class="wf-card-grid" id="wf-cards-video"></div>
+          <select id="wf-select-video" onchange="wfApplyToForm('video')"><option value="">— 默认（自动）—</option></select>
+          <div id="wf-hint-video"></div>
+          <!-- 高级抽屉已精简为仅随机/固定种子：以下字段保留在 DOM 供 submitVideo / 状态缓存 / 工作流预设读写 -->
+          <select id="vid-ckpt" class="v2-model-select" onchange="updateVideoAutoModelAndHint()"></select>
+          <select id="vid-lora" class="v2-model-select"></select>
+          <input type="number" id="vid-steps" value="0" min="0" max="50" />
+          <input type="text" id="vid-extra-args" placeholder="如 --spark on" />
+          <div class="wf-lora-sec" id="wf-loras-video"></div>
         </div>
-
-        <div class="step-block">
-          <div class="step-title"><span><span class="step-num">5</span>选择时长（3–20 秒）</span></div>
-          <div class="dur-slider">
-            <input type="range" id="vid-seconds-range" min="3" max="20" step="1" value="5" oninput="pickVideoSeconds(this.value)" />
-            <span class="dur-val" id="vid-seconds-label">5 秒</span>
-          </div>
-        </div>
-
-        <div class="wf-card-grid" id="wf-cards-video"></div>
-
-        <details class="adv-box">
-          <summary>⚙️ 高级微调（音轨 / 模型 / LoRA / 步数 / 种子）</summary>
-          <div class="adv-body">
-            <div class="field-sm" style="display:none;">
-              <span class="label-sm">工作流预设（已移到生成面板主区卡片）</span>
-              <select id="wf-select-video" onchange="wfApplyToForm('video')"><option value="">— 默认（自动）—</option></select>
-              <div id="wf-hint-video" style="font-size:11px;color:var(--muted);margin-top:4px;"></div>
-            </div>
-            <div class="row-2 field-sm">
-              <div>
-                <span class="label-sm">音轨模式</span>
-                <select id="vid-audio" onchange="toggleCustomAudioBox()">
-                  <option value="generate">AI 同步生成 32kHz 立体声</option>
-                  <option value="forced">继承参考视频原声 (多参含视频时)</option>
-                  <option value="custom_file">🎵 上传外部音频驱动 (--audio 文件)</option>
-                  <option value="none">静音输出</option>
-                </select>
-              </div>
-              <div>
-                <span class="label-sm">随机种子 (-1随机)</span>
-                <input type="number" id="vid-seed" value="-1" />
-              </div>
-            </div>
-            <div class="field-sm hidden" id="vid-custom-audio-wrap">
-              <span class="label-sm">外部配音/音乐音频文件 (.mp3 / .wav / .m4a)</span>
-              <div style="display:flex;gap:8px;align-items:center;">
-                <button type="button" class="btn btn-sm btn-soft" onclick="document.getElementById('file-vid-audio').click()">🎵 选择音频文件</button>
-                <span id="vid-audio-filename" style="font-size:12px;color:var(--muted);">尚未选择音频</span>
-                <input type="file" id="file-vid-audio" accept="audio/*" class="hidden" onchange="handleAudioFilePicked(event)" />
-              </div>
-            </div>
-            <div class="row-2 field-sm">
-              <div><span class="label-sm">视频主模型</span><select id="vid-ckpt" onchange="updateVideoAutoModelAndHint()"></select></div>
-              <div style="display:none;"><span class="label-sm">加速 LoRA（已接入）</span><select id="vid-lora"></select></div>
-            </div>
-            <div class="row-2">
-              <div><span class="label-sm">采样步数 (0=按模型/LoRA自动)</span><input type="number" id="vid-steps" value="0" min="0" max="50" /></div>
-              <div><span class="label-sm">附加CLI参数 (可选)</span><input type="text" id="vid-extra-args" placeholder="如 --spark on" /></div>
-            </div>
-            <div class="wf-lora-sec" id="wf-loras-video"></div>
-            <div style="margin-top:6px;"><button type="button" class="btn btn-sm" onclick="wfAddLoraRow('video')">+ 添加 LoRA</button></div>
-            <p class="wf-note">LoRA 列表为前端展示，生成时仍使用当前已接入的 LoRA（下一轮接入）。</p>
-          </div>
-        </details>
-
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;">
-          <span class="label-sm">一次生成</span>
-          <input type="number" id="vid-batch-count" value="1" min="1" max="1000" style="width:78px;" />
-          <span style="font-size:12.5px;font-weight:600;">条</span>
-          <span style="font-size:11.5px;color:var(--muted);">与生图/换人共用同一队列，可混合追加</span>
-        </div>
-
-        <button class="btn btn-primary btn-cta" onclick="submitVideo()">🎬 生成有声视频</button>
       </div>
 
     </div><!-- /左参数卡 -->
@@ -3238,6 +3379,8 @@ const STATE = {
   lastRenderedUrl: '',
   currentStageUrl: '',
   currentStageItem: null,
+  stageByView: { image: null, video: null, swap: null }, // 各模块最近作品：预览区按模块独立显示
+  zoomItem: null,            // 详情弹窗当前作品（与预览区 currentStageItem 隔离，避免左右切换污染预览区）
   galleryItems: [],          // 最近作品列表（详情弹窗左右切换用）
   libraryItems: [],          // 作品库已加载作品（滚动分页累积）
   libraryOffset: 0,
@@ -3417,6 +3560,8 @@ async function restoreUiState() {
     if (typeof renderPromptMirror === 'function') renderPromptMirror();
     if (typeof syncSwapPromptPreview === 'function') syncSwapPromptPreview();
     if (typeof updateVideoAutoModelAndHint === 'function') updateVideoAutoModelAndHint();
+    // 视频 v2 工具台：表单值恢复后同步胶囊文字与选中态（比例/分辨率/时长/数量/音轨）
+    if (typeof syncVideoV2Labels === 'function') syncVideoV2Labels();
     appendLog('[缓存] 已恢复上次的界面状态');
   } catch (e) { /* 无缓存或恢复失败均静默 */ }
 }
@@ -3523,7 +3668,22 @@ function syncBodyScrollLock() {
   document.body.style.overflow = anyOpen ? 'hidden' : '';
 }
 function openModal(id) { document.getElementById(id).classList.add('open'); syncBodyScrollLock(); }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); syncBodyScrollLock(); }
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  modal.classList.remove('open');
+  // 关闭作品详情时彻底停掉正在播放的视频，避免弹窗关了画面还在响
+  if (id === 'zoomModal') {
+    const media = document.getElementById('zoomMedia');
+    if (media) {
+      media.querySelectorAll('video').forEach(v => {
+        try { v.pause(); v.currentTime = 0; v.removeAttribute('src'); v.load(); } catch (_) {}
+      });
+      media.innerHTML = '';
+    }
+  }
+  syncBodyScrollLock();
+}
 function setVal(id, v) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -3558,6 +3718,8 @@ function switchView(v) {
     ['swap', 'image', 'video'].forEach(k => {
       document.getElementById(`panel-${k}`).classList.toggle('hidden', k !== v);
     });
+    // 预览区按模块独立：切到哪个模块就显示该模块最近的作品，没有则显示空态
+    if (typeof syncStageToView === 'function') syncStageToView(v);
   }
   if (isLibrary && typeof libEnsureLoaded === 'function') libEnsureLoaded();
   if (isQueue && typeof queueEnsureLoaded === 'function') queueEnsureLoaded();
@@ -3656,9 +3818,12 @@ async function queueEnsureLoaded() {
     if (STATE.view === 'queue') {
       queueRefresh(true);
       histAutoRefresh();
-    } else if (STATE.view === 'image' || STATE.view === 'edit') {
-      // 生图/编辑页：静默刷新队列，让右上角角标随任务增/完成/停止/删除实时变化
+    } else if (STATE.view === 'image' || STATE.view === 'video' || STATE.view === 'swap' || STATE.view === 'edit') {
+      // 生成类页面：静默刷新队列，让右上角角标随任务增/完成/停止/删除实时变化
       queueRefresh(true);
+    } else if (STATE.view === 'library') {
+      // 作品库页：静默检查作品总数，新增作品时自动刷新，免去手动点刷新
+      libCheckNewWorks();
     }
   }, 1500);
 }
@@ -3691,7 +3856,7 @@ function updateQueueBadges(items) {
   const active = (items || []).filter(x =>
     x.status === 'running' || x.status === 'waiting' || x.status === 'queued'
   ).length;
-  ['v2QueueBadge', 've2QueueBadge'].forEach(id => {
+  ['v2QueueBadge', 've2QueueBadge', 'vd2QueueBadge'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     if (active > 0) {
@@ -3703,7 +3868,7 @@ function updateQueueBadges(items) {
     }
   });
   const tip = active > 0 ? `任务队列 · ${active} 项进行中/排队中` : '任务队列';
-  ['v2QueueTool', 've2QueueTool'].forEach(id => {
+  ['v2QueueTool', 've2QueueTool', 'vd2QueueTool'].forEach(id => {
     const b = document.getElementById(id);
     if (b) b.title = tip;
   });
@@ -3736,6 +3901,7 @@ function queueRender() {
   // 生图页的队列悬浮窗与主队列页共用同一份状态，保持同步
   if (typeof window.renderV2QueueMini === 'function') window.renderV2QueueMini();
   if (typeof window.renderImageEditV2Queue === 'function') window.renderImageEditV2Queue();
+  if (typeof window.renderVideoQueueMini === 'function') window.renderVideoQueueMini();
   const items = d.items || [];
   const list = document.getElementById('queue-list');
   const empty = document.getElementById('queue-empty');
@@ -4167,6 +4333,11 @@ function setVideoSubmode(sub, restoring) {
     document.getElementById(`vsub-${k}`).classList.toggle('active', k === sub);
     document.getElementById(`vid-box-${k}`).classList.toggle('hidden', k !== sub);
   });
+  // 预设标签按子模式隔离：每个模式只显示自己适用的快捷示例，互不混用
+  document.querySelectorAll('#vid-chips .chip[data-subs]').forEach(chip => {
+    const subs = (chip.getAttribute('data-subs') || '').split(',').map(s => s.trim());
+    chip.classList.toggle('hidden', subs.indexOf(sub) < 0);
+  });
   // 切来后恢复该子模式自己的提示词，互不串改；同值不重建 DOM，避免来回切换卡顿
   if (promptEl && STATE.videoSubPrompts) {
     const next = STATE.videoSubPrompts[sub] || '';
@@ -4215,6 +4386,15 @@ function pickVideoSeconds(v) {
   setVal('vid-seconds', String(sec));
   const label = document.getElementById('vid-seconds-label');
   if (label) label.textContent = sec + ' 秒';
+  // 实时同步底部工具栏胶囊 + 参数弹层时长选项高亮。
+  // 不调用完整 syncVideoV2Labels：其「非预设秒数展开自定义滑条」逻辑会在拖到预设秒数时
+  // 把滑条自身隐藏，导致拖动中途滑块消失。
+  const cap = document.getElementById('vd2SecLabel');
+  if (cap) cap.textContent = sec + '秒';
+  const isPreset = [3, 5, 8, 10, 15, 20].indexOf(sec) >= 0;
+  document.querySelectorAll('#vd2SecGrid [data-sec]').forEach(b => {
+    b.classList.toggle('sel', b.dataset.sec === (isPreset ? String(sec) : 'custom'));
+  });
 }
 
 /* ---- 视频提示词：镜像层把素材标签渲染成彩色块（仅显示，不改 textarea 原文） ----
@@ -4238,9 +4418,29 @@ function promptTokenThumb(tok, trayKey) {
   else if ((m = t.match(/^@(?:音频|audio)(\d+)$/)) || (m = t.match(/^<audio(\d+)>/))) { kind = 'audio'; n = parseInt(m[1], 10); }
   if (!kind || !n) return '';
   // img-edit-all：原图(<Picture 1>) + 参考图(<Picture 2..9>)，按图片序号连续编号
-  const list = trayKey === 'img-edit-all'
-    ? [...(STATE.multiTrays['img-edit-main'] || []), ...(STATE.multiTrays['img-edit-ref'] || [])]
-    : ((STATE.multiTrays && STATE.multiTrays[trayKey || 'vid-multi']) || []);
+  if (trayKey === 'img-edit-all') {
+    const list = [...(STATE.multiTrays['img-edit-main'] || []), ...(STATE.multiTrays['img-edit-ref'] || [])];
+    return thumbFromList(list, kind, n);
+  }
+  // 视频三个子模式素材互相隔离：只从当前模式自己的素材槽取缩略图，
+  // 避免文生/单图没传图却显示多参模式上传的素材（串台）。
+  if (!trayKey && STATE.videoSubmode === 'standard') {
+    // standard：<Picture 1> 对应单图槽 vid-ref；未上传则没有缩略图
+    const ref = STATE.uploads && STATE.uploads['vid-ref'];
+    return ref && kind === 'image' && n === 1
+      ? `<img class="ptok-thumb" src="${esc(ref)}" />` : '';
+  }
+  if (!trayKey && STATE.videoSubmode === 'fl2va') {
+    // fl2va：<Picture 1>=起始帧 vid-first，<Picture 2>=结束帧 vid-last
+    const imgs = [STATE.uploads && STATE.uploads['vid-first'], STATE.uploads && STATE.uploads['vid-last']].filter(Boolean);
+    if (kind !== 'image' || n < 1 || n > imgs.length) return '';
+    return `<img class="ptok-thumb" src="${esc(imgs[n - 1])}" />`;
+  }
+  const list = ((STATE.multiTrays && STATE.multiTrays[trayKey || 'vid-multi']) || []);
+  return thumbFromList(list, kind, n);
+}
+// 从一个素材列表里按 kind + 序号找到对应缩略图
+function thumbFromList(list, kind, n) {
   let p = 0, v = 0, a = 0;
   for (const it of list) {
     if (it.media_type === 'video') {
@@ -4766,7 +4966,11 @@ async function submitImageEdit() {
 
 function toggleCustomAudioBox() {
   const isCustom = document.getElementById('vid-audio').value === 'custom_file';
-  document.getElementById('vid-custom-audio-wrap').classList.toggle('hidden', !isCustom);
+  const wrap = document.getElementById('vid-custom-audio-wrap');
+  if (wrap) wrap.classList.toggle('hidden', !isCustom);
+  // 删除按钮仅在实际已上传音频文件时出现
+  const del = document.getElementById('vid-audio-clear');
+  if (del) del.classList.toggle('hidden', !(isCustom && STATE.uploads['vid-audio-file']));
 }
 
 function insertTagIntoInput(inputId, tag) {
@@ -5780,9 +5984,24 @@ async function handleAudioFilePicked(ev) {
     const res = await api('/api/upload', { method: 'POST', body: fd });
     STATE.uploads['vid-audio-file'] = res.path;
     document.getElementById('vid-audio-filename').textContent = `✓ 已选: ${res.orig_name || res.filename}`;
+    const del = document.getElementById('vid-audio-clear');
+    if (del) del.classList.remove('hidden');
   } catch (e) {
     alert(`音频上传失败: ${e.message}`);
   }
+}
+
+// 删除已上传的外部音频（素材尾部 × 按钮）
+function clearVideoAudio(ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  STATE.uploads['vid-audio-file'] = '';
+  const fi = document.getElementById('file-vid-audio');
+  if (fi) fi.value = '';
+  const fn = document.getElementById('vid-audio-filename');
+  if (fn) fn.textContent = '尚未选择音频';
+  const del = document.getElementById('vid-audio-clear');
+  if (del) del.classList.add('hidden');
+  appendLog && appendLog('[视频] 已移除外部音频文件');
 }
 
 // ==================== Non-Destructive Official Templates & Optional Real AI Polish ====================
@@ -6214,6 +6433,10 @@ async function submitVideo() {
   if (sub === 'fl2va' && !STATE.uploads['vid-first'] && !STATE.uploads['vid-last']) {
     return alert('首尾帧模式下请上传起始首帧图或结束尾帧图');
   }
+  // 选择了「上传外部音频驱动」但实际没有上传音频文件时，阻止生成
+  if (document.getElementById('vid-audio').value === 'custom_file' && !STATE.uploads['vid-audio-file']) {
+    return alert('当前为「上传外部音频驱动」模式，请先上传外部音频文件（.mp3 / .wav / .m4a）');
+  }
   const base = {
     workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('video') || {}).workflow || '',
     checkpoint: ckpt,
@@ -6242,10 +6465,10 @@ async function submitVideo() {
 function cancelCurrentTask() { api('/api/task/cancel', { method: 'POST' }).catch(() => {}); }
 
 // 生成中视图：显示 HUD 进度、隐藏成品区域（模型加载/生成时中间框不允许显示任何成片）
+// 注意：轮询回调不得切换用户当前视图（如正在看宝典/作品库），否则会被反复踢走
 function showGeneratingView(label) {
   const ov = document.getElementById('stageGenerating');
   if (!ov) return;
-  if (STATE.view === 'guide') switchView('swap');
   ov.classList.remove('hidden');
   // 新一轮生成开始时，HUD 日志框恢复贴底跟随
   STATE.hudPinnedBottom = true;
@@ -6322,11 +6545,16 @@ function updateTaskBanner(t) {
 
 async function pollTaskNow() {
   const t = await api('/api/task').catch(() => null);
-  if (t) updateTaskBanner(t);
+  if (!t) return;
+  // 缓存给顶栏引擎状态点复用；任务开始/结束时立即同步一次状态点
+  const prevRunning = !!(window.__lastTaskState && window.__lastTaskState.running);
+  window.__lastTaskState = t;
+  updateTaskBanner(t);
+  if (prevRunning !== !!t.running && typeof refreshServePill === 'function') refreshServePill();
 }
 
 function renderStage(item) {
-  if (STATE.view === 'guide') switchView('swap');
+  // 轮询检测到成片时只更新内容，不切换视图：用户可能正在宝典/作品库浏览
   // 兼容 last_result（字段少）与 gallery item（字段全）
   item = { ...item };
   if (!item.time_str) {
@@ -6337,6 +6565,16 @@ function renderStage(item) {
     const mm = /_(\d+(?:\.\d+)?)s\./i.exec(item.name || '');
     if (mm) item.duration = Number(mm[1]);
   }
+  // 按作品类型归档到对应模块，预览区仅显示当前模块的作品（生图/视频/换人互不串台）
+  const kind = item.kind || (item.orig_url ? 'swap' : 'video');
+  if (kind === 'image' || kind === 'video' || kind === 'swap') STATE.stageByView[kind] = item;
+  const viewOfItem = (kind === 'image') ? 'image' : (kind === 'swap' ? 'swap' : 'video');
+  if (STATE.view !== viewOfItem) return; // 不是当前模块的作品，只归档不显示
+  paintStage(item);
+}
+
+// 把某个作品画到预览区（不含归档/模块判断，供生成完成与模块切换共用）
+function paintStage(item) {
   STATE.currentStageUrl = item.url || '';
   STATE.currentStageItem = item;
   const box = document.getElementById('stageBox');
@@ -6391,6 +6629,23 @@ function renderStage(item) {
   if (item.kind !== 'image') zpBindAll(box);
 }
 
+// 切换模块时同步预览区：先停掉正在播放的视频，再显示该模块归档的作品
+function syncStageToView(v) {
+  pauseStageVideos();
+  const cached = (STATE.stageByView || {})[v];
+  if (cached && cached.url) paintStage(cached);
+  else resetStageEmpty();
+}
+
+// 暂停预览区（stageBox）内所有正在播放的视频，避免切换/打开详情后仍有声音
+function pauseStageVideos() {
+  const box = document.getElementById('stageBox');
+  if (!box) return;
+  box.querySelectorAll('video').forEach(v => {
+    try { v.pause(); } catch (_) {}
+  });
+}
+
 function readMediaDuration(item) {
   return new Promise(resolve => {
     if (!item || !item.url || item.kind === 'image') return resolve(0);
@@ -6403,8 +6658,15 @@ function readMediaDuration(item) {
   });
 }
 
+// 详情弹窗打开时取详情作品（zoomItem），否则取预览区作品（currentStageItem）
+function activeStageItem() {
+  const zm = document.getElementById('zoomModal');
+  if (zm && zm.classList.contains('open') && STATE.zoomItem) return STATE.zoomItem;
+  return STATE.currentStageItem;
+}
+
 async function copyStageLink() {
-  const item = STATE.currentStageItem;
+  const item = activeStageItem();
   if (!item || !item.url) return;
   const url = new URL(item.url, location.href).href;
   try { await navigator.clipboard.writeText(url); } catch (e) { alert(url); return; }
@@ -6412,20 +6674,20 @@ async function copyStageLink() {
   if (btn) { const old = btn.textContent; btn.textContent = '✓'; setTimeout(() => btn.textContent = old, 1400); }
 }
 function downloadStage() {
-  const item = STATE.currentStageItem;
+  const item = activeStageItem();
   if (!item || !item.url) return;
   const a = document.createElement('a');
   a.href = item.url; a.download = item.name || 'download';
   document.body.appendChild(a); a.click(); a.remove();
 }
 function openStageRaw() {
-  const item = STATE.currentStageItem;
+  const item = activeStageItem();
   if (item && item.url) window.open(item.url, '_blank');
 }
 
 // 在资源管理器中打开当前作品所在文件夹并选中该文件
 async function openWorkInFolder() {
-  const item = STATE.currentStageItem;
+  const item = activeStageItem();
   if (!item || !item.url) return;
   try {
     const r = await api('/api/open-work-file', {
@@ -6533,13 +6795,23 @@ function zpBindAll(host) {
 }
 
 function openZoomModal(item) {
-  // 可从最近作品卡片直接传入作品；不传则用当前预览作品
+  // 打开详情前先暂停预览区视频，避免弹窗打开后预览区仍在后台播放出声
+  if (typeof pauseStageVideos === 'function') pauseStageVideos();
+  // 详情弹窗当前作品用独立的 zoomItem，绝不写 currentStageItem（那是预览区的状态，
+  // 之前左右切换会污染它，导致关掉详情后预览区/详情错乱）。
   if (item && item.url) {
-    STATE.currentStageItem = item;
+    STATE.zoomItem = item;
     const idx = (STATE.galleryItems || []).findIndex(x => x.url === item.url && x.name === item.name);
     if (idx >= 0) STATE.zoomWorkIndex = idx;
+  } else {
+    STATE.zoomItem = STATE.currentStageItem;
+    const cur0 = STATE.zoomItem;
+    if (cur0) {
+      const idx0 = (STATE.galleryItems || []).findIndex(x => x.url === cur0.url && x.name === cur0.name);
+      if (idx0 >= 0) STATE.zoomWorkIndex = idx0;
+    }
   }
-  const cur = STATE.currentStageItem;
+  const cur = STATE.zoomItem;
   if (!cur || !cur.url) return;
   renderZoomWork(cur);
   openModal('zoomModal');
@@ -6608,6 +6880,10 @@ function fmtStartTime(item) {
 function renderZoomWork(item) {
   const media = document.getElementById('zoomMedia');
   if (!media) return;
+  // 切换/重新渲染作品前先停掉上一条正在播放的视频，避免声音串台
+  media.querySelectorAll('video').forEach(v => {
+    try { v.pause(); v.currentTime = 0; } catch (_) {}
+  });
   if (item.kind === 'image') {
     media.innerHTML = `<img src="${esc(item.url)}" alt="${esc(item.name)}" />`;
   } else {
@@ -6680,8 +6956,8 @@ function renderZoomWork(item) {
   const version = (STATE.zoomInfoSeq = (STATE.zoomInfoSeq || 0) + 1);
   api('/api/work-info?url=' + encodeURIComponent(reqUrl)).then(info => {
     if (!info || version !== STATE.zoomInfoSeq) return;
-    // 作品已被切换走则丢弃
-    const cur = STATE.currentStageItem;
+    // 作品已被切换走则丢弃（详情用 zoomItem，与预览区 currentStageItem 隔离）
+    const cur = STATE.zoomItem;
     if (!cur || cur.url !== reqUrl) return;
     // 用后端返回的 sidecar 参数就地补充当前 item（不覆盖已显示的正确值）
     Object.keys(info).forEach(k => {
@@ -6728,7 +7004,8 @@ function zoomSwitchWork(delta) {
   if (list.length < 2) return;
   STATE.zoomWorkIndex = (STATE.zoomWorkIndex + delta + list.length) % list.length;
   const item = list[STATE.zoomWorkIndex];
-  STATE.currentStageItem = item;
+  // 只切详情弹窗里的作品，不写 currentStageItem，避免污染预览区
+  STATE.zoomItem = item;
   renderZoomWork(item);
 }
 
@@ -6777,6 +7054,12 @@ async function deleteGalleryItem(ev, kind, name, url) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, name })
     });
+    // 同步清掉各模块归档里指向被删作品的缓存，避免切回模块又显示已删作品
+    if (STATE.stageByView) {
+      Object.keys(STATE.stageByView).forEach(k => {
+        if (STATE.stageByView[k] && STATE.stageByView[k].url === url) STATE.stageByView[k] = null;
+      });
+    }
     if (STATE.currentStageUrl && STATE.currentStageUrl === url) {
       resetStageEmpty();
     }
@@ -6893,7 +7176,7 @@ function libOpen(url) {
   STATE.galleryItems = STATE.libraryItems.slice();
   openZoomModal(it);
 }
-async function libLoadMore(reset) {
+async function libLoadMore(reset, restoreScrollY) {
   if (STATE.libraryLoading) return;
   if (!reset && STATE.libraryLoaded) return;
   STATE.libraryLoading = true;
@@ -6930,6 +7213,10 @@ async function libLoadMore(reset) {
       STATE.libraryReloadQueued = false;
       setTimeout(() => libLoadMore(true), 30);
     }
+    // 自动/手动刷新后恢复浏览位置，避免被弹回顶部
+    if (restoreScrollY != null && STATE.view === 'library') {
+      requestAnimationFrame(() => window.scrollTo(0, restoreScrollY));
+    }
   }
 }
 function libEnsureLoaded() {
@@ -6940,8 +7227,34 @@ function libEnsureLoaded() {
 function libReload() {
   // 正在加载时排队一次，避免 libLoadMore 的 loading 守卫把刷新请求直接丢掉
   if (STATE.libraryLoading) { STATE.libraryReloadQueued = true; return; }
-  libLoadMore(true);
+  // 记录滚动位置，刷新重渲染后恢复，避免自动刷新把用户从正在浏览的位置弹回顶部
+  const scrollY = window.scrollY;
+  libLoadMore(true, scrollY);
   libSetupObserver();
+}
+
+// 作品库自动刷新：轮询比对后端作品总数，发现新增（生成完成 / 外部写入）就静默重拉第一页。
+// 只在作品库视图激活时由队列轮询调用；用总数比对，避免无新增时重复渲染打断浏览。
+let libCheckingNew = false;
+async function libCheckNewWorks() {
+  if (libCheckingNew || STATE.libraryLoading || STATE.libraryReloadQueued) return;
+  libCheckingNew = true;
+  try {
+    const d = await api('/api/library?offset=0&limit=1').catch(() => null);
+    if (!d || typeof d.total !== 'number') return;
+    // 首次（总数未知/列表为空）交给正常加载路径，不在这里抢跑
+    if (!STATE.libraryLoaded && !STATE.libraryItems.length) return;
+    if (d.total > (STATE.libraryTotal || 0)) {
+      // 作品数增加 → 自动刷新；保留当前滚动位置
+      const scrollY = window.scrollY;
+      libLoadMore(true, scrollY);
+    } else if (d.total < (STATE.libraryTotal || 0)) {
+      // 作品被删（可能外部删除）→ 同步缩减
+      libLoadMore(true, window.scrollY);
+    }
+  } finally {
+    libCheckingNew = false;
+  }
 }
 function libSetupObserver() {
   if (STATE.libraryObserver) return;
@@ -8458,6 +8771,303 @@ function syncImageEditV2Labels() {
   }
 }
 
+/* ==================== 视频生成 v2 工具台交互 ====================
+   与文生图 v2 同构（方案 / 参数 / 音轨 / 高级 / 队列 / 生成），写回视频自己的字段：
+   STATE.videoSubmode / vid-audio / vid-size / vid-seconds / vid-batch-count /
+   vid-seed / vid-ckpt / vid-steps / wf-select-video；生成仍走 submitVideo()，
+   素材上传、提示词镜像与子模式隔离功能完全不变。 */
+function initVideoGenV2() {
+  const box = document.getElementById('vid-box-v2');
+  if (!box || !box.classList.contains('v2-video')) return;
+  const q = (s) => box.querySelector(s);
+  const qa = (s) => Array.from(box.querySelectorAll(s));
+
+  // ---- 弹层开关 ----
+  const closeAll = () => qa('.v2-pop, .v2-drawer').forEach(p => p.classList.remove('open'));
+  const openPop = (id, anchor) => {
+    const t = document.getElementById(id);
+    if (!t) return;
+    const wasOpen = t.classList.contains('open');
+    closeAll();
+    if (wasOpen) return;
+    t.classList.add('open');
+    if (anchor) {
+      const host = t.offsetParent || q('.v2-toolbar') || box;
+      const hostRect = host.getBoundingClientRect();
+      const btnRect = anchor.getBoundingClientRect();
+      let left = btnRect.left - hostRect.left;
+      const maxLeft = hostRect.width - t.offsetWidth - 8;
+      if (maxLeft > 8) left = Math.min(Math.max(left, 8), maxLeft);
+      t.style.left = left + 'px';
+      t.style.right = 'auto';
+    } else { t.style.left = ''; t.style.right = ''; }
+  };
+  document.addEventListener('click', (e) => {
+    if (!e.target || !e.target.isConnected) return;
+    if (!e.target.closest('#vid-box-v2 .v2-tool, #vid-box-v2 .v2-icon, #vid-box-v2 .v2-pop, #vid-box-v2 .v2-drawer, #vid-box-v2 .v2-mini')) closeAll();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+
+  // ---- 方案弹层：数据来自 wf video 类型方案，点击写回 wf-select-video ----
+  const schemePop = document.getElementById('vd2ModelPop');
+  const schemeLabel = document.getElementById('vd2ModelLabel');
+  const schemeIco = document.getElementById('vd2ModelIco');
+  const schemeSel = document.getElementById('wf-select-video');
+  const icoInner = (w) => {
+    const ck = String((w && w.checkpoint) || '').toLowerCase();
+    if (/minimax[_-]?h3/.test(ck)) return '<img src="/static/brand/minimax.png" alt="MiniMax" />';
+    return '🧩';
+  };
+  const renderScheme = () => {
+    if (!schemePop) return;
+    const wfs = (WF_DATA && WF_DATA.workflows) || {};
+    const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) !== 'image');
+    const current = schemeSel ? schemeSel.value : '';
+    let html = '<div class="v2-model-row' + (!current ? ' sel' : '') + '" data-v=""><span class="v2-model-ico">🤖</span>'
+      + '<span><span class="v2-model-name">自动推荐方案（默认）</span><span class="v2-model-sub">由引擎按当前玩法自动选择</span></span></div>';
+    names.forEach(n => {
+      const w = wfs[n];
+      html += '<div class="v2-model-row' + (current === n ? ' sel' : '') + '" data-v="' + esc(n) + '">'
+        + '<span class="v2-model-ico">' + icoInner(w) + '</span><span><span class="v2-model-name">' + esc(w.label || n)
+        + '</span><span class="v2-model-sub">方案库 · 视频</span></span></div>';
+    });
+    schemePop.innerHTML = html;
+    schemePop.querySelectorAll('.v2-model-row').forEach(row => row.addEventListener('click', () => {
+      if (typeof wfSelectCard === 'function') wfSelectCard('video', row.dataset.v || '');
+      schemePop.querySelectorAll('.v2-model-row').forEach(r => r.classList.toggle('sel', r === row));
+      syncVideoV2Labels();
+      closeAll();
+    }));
+  };
+  window.renderVideoSchemeList = renderScheme;
+
+  // ---- 比例网格：与现有 vid-ratio-picker 的 data-ratio 一一对应 ----
+  const RATIO_ICON = {
+    '16:9':'<rect x="2.5" y="7" width="19" height="10" rx="2"/>',
+    '1:1':'<rect x="5" y="5" width="14" height="14" rx="2"/>',
+    '3:4':'<rect x="6.5" y="3" width="11" height="18" rx="2"/>',
+    '4:3':'<rect x="3" y="5.5" width="18" height="13" rx="2"/>',
+    '9:16':'<rect x="8" y="2.5" width="8" height="19" rx="2"/>',
+    '2:3':'<rect x="6.5" y="3" width="11" height="18" rx="2"/>',
+    '3:2':'<rect x="2.5" y="6.5" width="19" height="11" rx="2"/>',
+    '21:9':'<rect x="1.5" y="8" width="21" height="8" rx="2"/>'
+  };
+  const RATIO_LIST = ['16:9','1:1','3:4','4:3','9:16','2:3','3:2','21:9'];
+  const ratioGrid = document.getElementById('vd2RatioGrid');
+  const renderRatios = () => {
+    if (!ratioGrid) return;
+    const activeTile = document.querySelector('#vid-ratio-picker .ratio-tile.active');
+    const cur = activeTile ? activeTile.dataset.ratio : '16:9';
+    ratioGrid.innerHTML = RATIO_LIST.map(v => '<button type="button" class="v2-ratio-cell' + (v === cur ? ' sel' : '') + '" data-ratio="' + v + '">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.6 2">' + RATIO_ICON[v] + '</svg>'
+      + '<span>' + v + '</span></button>').join('');
+    ratioGrid.querySelectorAll('.v2-ratio-cell').forEach(b => b.addEventListener('click', () => {
+      const tile = document.querySelector('#vid-ratio-picker .ratio-tile[data-ratio="' + b.dataset.ratio + '"]');
+      if (tile && typeof pickVideoRatio === 'function') pickVideoRatio(tile);
+      syncVideoV2Labels();
+    }));
+  };
+
+  // ---- 分辨率：写回 vid-res-picker 的 active pill ----
+  qa('#vd2ResGrid [data-res]').forEach(b => b.addEventListener('click', () => {
+    const pill = document.querySelector('#vid-res-picker .res-pill[data-res="' + b.dataset.res + '"]');
+    if (pill && typeof pickVideoResolution === 'function') pickVideoResolution(pill);
+    syncVideoV2Labels();
+  }));
+
+  // ---- 时长：常用秒数直接写隐藏字段；自定义打开滑条 ----
+  qa('#vd2SecGrid [data-sec]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.sec === 'custom') {
+      const wrap = document.getElementById('vd2SecCustomWrap');
+      if (wrap) wrap.classList.remove('v2-hidden');
+      return;
+    }
+    if (typeof pickVideoSeconds === 'function') pickVideoSeconds(b.dataset.sec);
+    const range = document.getElementById('vid-seconds-range');
+    if (range) range.value = b.dataset.sec;
+    syncVideoV2Labels();
+  }));
+
+  // ---- 数量：写回 vid-batch-count ----
+  qa('#vd2BatchGrid [data-count]').forEach(b => b.addEventListener('click', () => {
+    const inp = document.getElementById('vid-batch-count');
+    if (inp) { inp.value = b.dataset.count; inp.dispatchEvent(new Event('change', { bubbles: true })); }
+    syncVideoV2Labels();
+  }));
+
+  // ---- 音轨悬浮窗：点选项写回 vid-audio，并联动外部音频上传框 ----
+  const audioSel = document.getElementById('vid-audio');
+  qa('#vd2AudioPop .v2-model-row[data-audio]').forEach(row => row.addEventListener('click', () => {
+    if (audioSel) {
+      audioSel.value = row.dataset.audio;
+      audioSel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (typeof toggleCustomAudioBox === 'function') toggleCustomAudioBox();
+    // 选中音轨后保持弹层打开：用户需要紧接着看到上传框 / 已选文件名 / 删除按钮。
+    // 关闭交给点空白处、ESC 或再次点击喇叭按钮。
+    syncVideoV2Labels();
+  }));
+
+  // ---- 种子：随机 -1 / 固定数值，写回 vid-seed ----
+  const seedInput = document.getElementById('vid-seed');
+  qa('#vd2Drawer .v2-seg').forEach(btn => btn.addEventListener('click', () => {
+    qa('#vd2Drawer .v2-seg').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const fixed = btn.dataset.seed === 'fixed';
+    const wrap = document.getElementById('vd2SeedFixedWrap');
+    if (wrap) wrap.classList.toggle('v2-hidden', !fixed);
+    if (seedInput) seedInput.value = fixed ? (document.getElementById('vd2FixedSeed').value || '1489') : '-1';
+  }));
+  const fixedSeed = document.getElementById('vd2FixedSeed');
+  if (fixedSeed) fixedSeed.addEventListener('input', () => {
+    if (seedInput && q('#vd2Drawer .v2-seg.active') && q('#vd2Drawer .v2-seg.active').dataset.seed === 'fixed') seedInput.value = fixedSeed.value;
+  });
+
+  // ---- 任务队列悬浮窗：与主队列共用 QUEUE_STATE，单项布局与生图一致 ----
+  const renderVideoQueueMini = () => {
+    const list = document.getElementById('vd2QueueMiniList');
+    if (!list) return;
+    const items = (QUEUE_STATE && QUEUE_STATE.items) || [];
+    const cnt = document.getElementById('vd2QueueCount');
+    if (cnt) cnt.textContent = items.length ? ((QUEUE_STATE.batch_id || '') + (QUEUE_STATE.batch_id ? ' · ' : '') + items.length + ' 项') : '当前空闲';
+    if (!items.length) {
+      list.innerHTML = '<div class="v2-queue-empty">当前没有排队任务<br>设置「一次生成 N 条」即可批量排队</div>';
+      return;
+    }
+    list.innerHTML = items.map((it, i) => {
+      const p = it.params || {};
+      const meta = [p.workflow, p.seconds ? p.seconds + '秒' : '', p.size || '', p.steps ? p.steps + '步' : ''].filter(Boolean).join(' · ');
+      const isRunning = it.status === 'running';
+      const canStop = isRunning || it.status === 'waiting';
+      const canRetry = (it.status === 'failed' || it.status === 'cancelled' || it.status === 'done');
+      const pct = isRunning ? (it.progress || 0) : (it.status === 'done' ? 100 : 0);
+      let actions = '';
+      if (canStop) actions += `<button class="q-btn-ico q-btn-stop" onclick="v2QueueAct('stop','${qEscape(it.id)}',event)">${qIconStop()} 停止</button>`;
+      else if (canRetry) actions += `<button class="q-btn-ico q-btn-regen" onclick="v2QueueAct('retry','${qEscape(it.id)}',event)">${qIconRetry()} 重新生成</button>`;
+      actions += `<button class="q-btn-ico q-btn-del" onclick="v2QueueAct('del','${qEscape(it.id)}',event)" title="从队列移除（不删源文件）">${qIconDelete()} 删除</button>`;
+      const filmBtn = qFilmTag(it, () => `queueOpenFilm(event,'${qEscape(it.id)}')`);
+      return `<div class="q-row q-row-2line ${isRunning ? 'running' : ''}" onclick="queueOpenParam(event,${i})">
+        <div class="q-idx">${String(it.index || i + 1).padStart(2, '0')}</div>
+        <div class="q-main">
+          <div class="q-name">${qKindTag(it)}${qEscape(it.label || '任务 ' + (i + 1))}${qGenStatusTag(it.status)}${filmBtn}</div>
+          <div class="q-meta">${qEscape(meta)}${it.error ? ' · ' + qEscape(it.error).slice(0, 60) : ''}</div>
+          <div class="q-ctrl-row">
+            <div class="q-bar"><i style="width:${pct}%"></i></div>
+            <div class="q-pct" title="${qEscape((it.status === 'waiting' || it.status === 'queued') ? '排队中' : (it.progress_stage || '生成中'))}">${pct}%</div>
+            <div class="q-actions">${actions}</div>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  };
+  window.renderVideoQueueMini = renderVideoQueueMini;
+
+  // ---- 按钮绑定 ----
+  const modelTool = document.getElementById('vd2ModelTool');
+  if (modelTool) modelTool.addEventListener('click', () => { renderScheme(); openPop('vd2ModelPop', modelTool); });
+  const setTool = document.getElementById('vd2SetTool');
+  if (setTool) setTool.addEventListener('click', () => { renderRatios(); openPop('vd2SetPop', setTool); });
+  const audioTool = document.getElementById('vd2AudioTool');
+  if (audioTool) audioTool.addEventListener('click', () => { syncVideoV2Labels(); openPop('vd2AudioPop', audioTool); });
+  const advTool = document.getElementById('vd2AdvTool');
+  if (advTool) advTool.addEventListener('click', () => openPop('vd2Drawer', advTool));
+  const queueTool = document.getElementById('vd2QueueTool');
+  if (queueTool) queueTool.addEventListener('click', () => {
+    renderVideoQueueMini();
+    if (typeof queueRefresh === 'function') queueRefresh(true);
+    openPop('vd2QueuePop', queueTool);
+  });
+  const queueAll = document.getElementById('vd2QueueAll');
+  if (queueAll) queueAll.addEventListener('click', () => { closeAll(); if (typeof switchView === 'function') switchView('queue'); });
+  const genBtn = document.getElementById('vd2GenerateBtn');
+  if (genBtn) genBtn.addEventListener('click', () => { fireGenButton(genBtn); if (typeof submitVideo === 'function') submitVideo(); });
+
+  window.syncVideoV2Labels = syncVideoV2Labels;
+  renderScheme();
+  renderRatios();
+  syncVideoV2Labels();
+}
+
+// 同步视频 v2 工具台各胶囊文字与选中态到当前真实字段值
+function syncVideoV2Labels() {
+  const box = document.getElementById('vid-box-v2');
+  if (!box || !box.classList.contains('v2-video')) return;
+  // 方案
+  const schemeSel = document.getElementById('wf-select-video');
+  const schemeLabel = document.getElementById('vd2ModelLabel');
+  const schemeIco = document.getElementById('vd2ModelIco');
+  if (schemeLabel && schemeSel) {
+    const n = schemeSel.value;
+    if (!n) { schemeLabel.textContent = '自动推荐方案（默认）'; if (schemeIco) schemeIco.innerHTML = '🤖'; }
+    else {
+      const w = (WF_DATA && WF_DATA.workflows && WF_DATA.workflows[n]) || null;
+      schemeLabel.textContent = w ? (w.label || n) : n;
+      const ck = String((w && w.checkpoint) || '').toLowerCase();
+      if (schemeIco) schemeIco.innerHTML = /minimax[_-]?h3/.test(ck) ? '<img src="/static/brand/minimax.png" alt="MiniMax" />' : '🧩';
+    }
+  }
+  // 比例 / 分辨率 / 时长 / 数量
+  const ratioTile = document.querySelector('#vid-ratio-picker .ratio-tile.active');
+  const ratioLabel = document.getElementById('vd2RatioLabel');
+  if (ratioLabel && ratioTile) ratioLabel.textContent = ratioTile.dataset.ratio;
+  const resPill = document.querySelector('#vid-res-picker .res-pill.active');
+  const resLabel = document.getElementById('vd2ResLabel');
+  if (resLabel && resPill) resLabel.textContent = resPill.dataset.res + 'p';
+  const sec = document.getElementById('vid-seconds');
+  const secLabel = document.getElementById('vd2SecLabel');
+  const secVal = parseInt(sec && sec.value, 10) || 5;
+  if (secLabel) secLabel.textContent = secVal + '秒';
+  // 非预设秒数（如滑条选的 7 秒）：展开参数弹层的自定义滑条并同步滑块位置
+  const secCustomWrap = document.getElementById('vd2SecCustomWrap');
+  const secRange = document.getElementById('vid-seconds-range');
+  if (secCustomWrap && secRange) {
+    const isPreset = [3, 5, 8, 10, 15, 20].indexOf(secVal) >= 0;
+    secCustomWrap.classList.toggle('v2-hidden', isPreset);
+    if (secRange.value !== String(secVal)) secRange.value = String(secVal);
+  }
+  const batchInput = document.getElementById('vid-batch-count');
+  const batchLabel = document.getElementById('vd2BatchLabel');
+  if (batchLabel && batchInput) batchLabel.textContent = (parseInt(batchInput.value, 10) || 1) + '条';
+  box.querySelectorAll('#vd2ResGrid [data-res]').forEach(b => b.classList.toggle('sel', b.dataset.res === (resPill ? resPill.dataset.res : '360')));
+  box.querySelectorAll('#vd2BatchGrid [data-count]').forEach(b => b.classList.toggle('sel', parseInt(b.dataset.count, 10) === (parseInt(batchInput.value, 10) || 1)));
+  const secPreset = [3, 5, 8, 10, 15, 20].indexOf(secVal) >= 0;
+  box.querySelectorAll('#vd2SecGrid [data-sec]').forEach(b => b.classList.toggle('sel', b.dataset.sec === (secPreset ? String(secVal) : 'custom')));
+  box.querySelectorAll('#vd2RatioGrid [data-ratio]').forEach(b => b.classList.toggle('sel', b.dataset.ratio === (ratioTile ? ratioTile.dataset.ratio : '16:9')));
+  // 音轨选中态 + 按钮提示 + 按钮 icon 随选中项变化
+  const audioSel = document.getElementById('vid-audio');
+  const AUDIO_LABEL = { generate:'AI 同步生成 32kHz 立体声', forced:'继承参考视频原声', custom_file:'上传外部音频驱动', none:'静音输出' };
+  const AUDIO_ICON = {
+    // 发声喇叭
+    generate:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+    // 影片 / 原声
+    forced:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>',
+    // 音符 / 外部音频
+    custom_file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+    // 静音喇叭（带斜杠）
+    none:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m17 9 5 6M22 9l-5 6"/></svg>'
+  };
+  if (audioSel) {
+    box.querySelectorAll('#vd2AudioPop .v2-model-row[data-audio]').forEach(r => r.classList.toggle('sel', r.dataset.audio === audioSel.value));
+    const audioTool = document.getElementById('vd2AudioTool');
+    if (audioTool) {
+      audioTool.title = '音轨模式：' + (AUDIO_LABEL[audioSel.value] || audioSel.value);
+      const icon = AUDIO_ICON[audioSel.value] || AUDIO_ICON.generate;
+      if (audioTool.innerHTML !== icon) audioTool.innerHTML = icon;
+    }
+    if (typeof toggleCustomAudioBox === 'function') toggleCustomAudioBox();
+  }
+  // 种子
+  const seedInput = document.getElementById('vid-seed');
+  if (seedInput) {
+    const fixed = parseInt(seedInput.value, 10) >= 0;
+    box.querySelectorAll('#vd2Drawer .v2-seg').forEach(b => b.classList.toggle('active', (b.dataset.seed === 'fixed') === fixed));
+    const wrap = document.getElementById('vd2SeedFixedWrap');
+    if (wrap) wrap.classList.toggle('v2-hidden', !fixed);
+    const fs = document.getElementById('vd2FixedSeed');
+    if (fs && fixed) fs.value = seedInput.value;
+  }
+}
+
 function toggleTheme() {
   applyTheme(document.body.classList.contains('theme-dark') ? 'light' : 'dark');
 }
@@ -8526,7 +9136,9 @@ window.addEventListener('DOMContentLoaded', () => {
   if (typeof wfReload === 'function') wfReload();
   if (typeof initImageGenV2 === 'function') initImageGenV2();
   if (typeof initImageEditV2 === 'function') initImageEditV2();
+  if (typeof initVideoGenV2 === 'function') initVideoGenV2();
   setInterval(pollTaskNow, 1500);
+  if (typeof refreshServePill === 'function') { refreshServePill(); setInterval(refreshServePill, 3000); }
   if (typeof refreshPerformance === 'function') { refreshPerformance(); setInterval(refreshPerformance, 3000); }
   // 全局挂钩：任何输入/选择/点击后延迟保存界面状态（含素材、比例、分辨率、时长、提示词）
   ['input', 'change', 'click'].forEach(evt => {
@@ -8555,6 +9167,84 @@ window.addEventListener('DOMContentLoaded', () => {
     </div>
   </div>
 </div>
+
+<script>
+// 顶栏「引擎」状态点：结合常驻引擎状态 + 当前任务，说人话（不暴露「未常驻」这类内部概念）
+(function () {
+  var lastKey = '';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // 感叹号悬浮窗：hover / 键盘 focus 显示，离开隐藏，点外部或 ESC 关闭
+  var wrap = document.getElementById('serveWrap');
+  var info = document.getElementById('serveInfo');
+  if (wrap && info) {
+    var show = function () { wrap.classList.add('show-tip'); };
+    var hide = function () { wrap.classList.remove('show-tip'); };
+    info.addEventListener('mouseenter', show);
+    info.addEventListener('focus', show);
+    info.addEventListener('click', function (e) { e.stopPropagation(); wrap.classList.toggle('show-tip'); });
+    wrap.addEventListener('mouseleave', hide);
+    document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) hide(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+  }
+
+  window.refreshServePill = async function () {
+    var el = document.getElementById('servePill');
+    var labelEl = document.getElementById('servePillLabel');
+    var tipEl = document.getElementById('serveTip');
+    if (!el || !labelEl || !tipEl) return;
+    try {
+      var r = await fetch('/api/serve/status', { cache: 'no-store' });
+      var d = await r.json();
+      var state = d.state || 'idle';
+      // 任务状态由 pollTaskNow 每 1.5s 缓存到这里，避免重复请求
+      var task = window.__lastTaskState || {};
+      var taskRunning = !!task.running;
+      var taskType = task.task_type || '';
+      var cls, label, tipHtml;
+
+      if (state === 'running') {
+        cls = 'running';
+        label = '引擎常驻中';
+        tipHtml = '<b>引擎常驻中</b>模型权重已加载并留在显存里：连续普通生图（不换模型、不带参考图）会直接复用这个进程，省去每次约 5~10 秒的冷加载。切换模型 / LoRA 或显存策略时会自动卸载并重新加载。视频、换人等重型生成会临时让出显存，之后需要生图时再自动拉起。'
+          + `<div class="serve-tip-meta">PID ${esc(d.pid || '—')} · 端口 ${esc(d.port || '—')}<br>模型：${esc(d.model || '默认')}</div>`;
+      } else if (state === 'starting') {
+        cls = 'starting';
+        label = '引擎加载中';
+        tipHtml = '<b>引擎加载中</b>正在把模型权重载入显存，通常几秒到十几秒。加载完成后进入「常驻中」，后续同模型生图将直接复用。'
+          + `<div class="serve-tip-meta">PID ${esc(d.pid || '—')} · 端口 ${esc(d.port || '—')}</div>`;
+      } else if (taskRunning && taskType === 'generate') {
+        // 视频/参考图/换人等生成：常驻引擎已主动让出显存，独立渲染进程正在工作
+        cls = 'rendering';
+        label = '引擎渲染中';
+        tipHtml = '<b>引擎渲染中</b>当前生成任务使用独立的渲染进程。渲染视频等重型任务时会先让出显存以避免显存不足，所以此时常驻引擎处于待命状态，这是正常现象。任务完成后如需生图，常驻引擎会自动重新拉起。'
+          + `<div class="serve-tip-meta">${esc(task.title || '生成任务')}${task.progress_text ? '<br>' + esc(task.progress_text) : ''}</div>`;
+      } else if (taskRunning) {
+        cls = 'rendering';
+        label = '引擎工作中';
+        tipHtml = '<b>引擎工作中</b>后台正在执行任务（如下载模型、环境修复），完成后自动回到待命。'
+          + `<div class="serve-tip-meta">${esc(task.title || taskType)}</div>`;
+      } else {
+        cls = 'idle';
+        label = '引擎待命';
+        tipHtml = '<b>引擎待命</b>引擎空闲。普通文生图时会自动拉起常驻服务，同模型连续生成直接复用、无需重复加载；视频 / 换人生成走独立渲染进程，用完即释放显存。'
+          + '<div class="serve-tip-meta">无需手动开关，按当前任务自动选择运行方式</div>';
+      }
+
+      // key 纳入任务进度，悬浮说明能显示实时进度；className 不变不会重启动画
+      var key = [state, cls, d.pid || '', d.model || '', taskRunning ? '1' : '0', taskType,
+                 task.title || '', (task.progress_text || '').slice(0, 40)].join('|');
+      if (key === lastKey) return;
+      lastKey = key;
+      el.className = 'serve-pill ' + cls;
+      labelEl.textContent = label;
+      tipEl.innerHTML = tipHtml;
+    } catch (e) {
+      // 网络抖动不改动状态点，避免闪烁
+    }
+  };
+})();
+</script>
 
 <script>
 (function () {

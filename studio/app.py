@@ -926,6 +926,14 @@ _PROGRESS_STEP_RE = re.compile(r"\b(?:done|step|steps|iter|iteration)\s+(\d+)\s*
 _PROGRESS_PCT_RE = re.compile(r"\b(\d{1,3})\s*%")
 _PROGRESS_BLOCK_RE = re.compile(r"[█▓▒░]+")
 _PROGRESS_BLOCK_WEIGHT = {"█": 1.0, "▓": 0.7, "▒": 0.4, "░": 0.0}
+# tela serve 常驻模式的阶段行是纯文本（无 ANSI 方块 HUD），词形也不同
+# （dit_load / dit_stream / sample_ms）。这里按优先级匹配，让常驻生图也能驱动进度条。
+_SERVE_STAGE_RES: list[tuple[re.Pattern, int, str]] = [
+    (re.compile(r"\bdecode\b|\bdecode_ms\b|image_vae", re.I), 82, "解码"),
+    (re.compile(r"\bdit_stream\b|\bsample_ms\b|\bDiT\s+\d", re.I), 58, "推理"),
+    (re.compile(r"\btext_encoder\b|\bencode\b|\bprompt_ms\b|cache prompt", re.I), 24, "编码"),
+    (re.compile(r"\bdit_load\b|\bweights\b|ready in \d|\bmodel\b", re.I), 8, "加载"),
+]
 
 
 def _parse_tela_progress(text: str) -> tuple[int, str]:
@@ -968,7 +976,14 @@ def _parse_tela_progress(text: str) -> tuple[int, str]:
     if m:
         return max(0, min(99, int(m.group(1)))), ""
 
-    # 4) 仅阶段名 → 阶段起点
+    # 4) tela serve 常驻模式的纯文本阶段行（dit_load / dit_stream / prompt_ms 等）。
+    #    放在「仅阶段名」之前，避免 render·汇总行里的 encode 抢先命中低区间。
+    #    render 的 HUD 行已由 1~3 命中；这里的模式只匹配 serve 词形，不干扰 render。
+    for pat, pct, label in _SERVE_STAGE_RES:
+        if pat.search(plain):
+            return pct, label
+
+    # 5) 仅阶段名（render HUD 用 \b 边界匹配）
     stage = next((s for s in _PROGRESS_STAGE_RANGES if re.search(rf"\b{s}\b", low)), "")
     if stage:
         return _PROGRESS_STAGE_RANGES[stage][0], stage
@@ -1672,6 +1687,20 @@ class TaskManager:
     ) -> int:
         if self.cancel_flag:
             raise RuntimeError("任务已取消")
+        # 重型 render（生图回退 / 视频 / 换人）启动前，必须先让常驻引擎让出显存：
+        # 常驻 serve 进程会一直占着 ~14GB，视频再起 render 子进程会直接 OOM。
+        # shutdown 彻底释放进程显存（下次生图会按需重新拉起并常驻）。
+        if capture_tela_hud:
+            try:
+                from studio.serve_manager import ServeManager
+                mgr = ServeManager.instance()
+                with mgr._lock:
+                    _alive = mgr._proc_alive()
+                if _alive:
+                    self.log("[显存] 检测到常驻引擎占用显存，先释放再做重型渲染")
+                    mgr.shutdown(log=self.log)
+            except Exception:
+                pass
         work_cwd = cwd or BIN_DIR
         cmd_display = " ".join(f'"{c}"' if (" " in c and not c.startswith('"')) else c for c in cmd)
         self.log(f"[CMD] {cmd_display}")
@@ -1706,6 +1735,8 @@ class TaskManager:
             )
             assert proc.stdout is not None
             stream = io.TextIOWrapper(proc.stdout, encoding="utf-8", errors="replace", newline="")
+            # 诊断：记录 PID 与启动时刻，便于定位"退出码5/无输出"是否为进程启动即失败
+            self.log(f"[启动] tela render 子进程 PID={proc.pid}")
         else:
             proc = subprocess.Popen(
                 cmd,
@@ -2149,6 +2180,16 @@ def _prewarm_gallery_thumbs() -> None:
     threading.Thread(target=work, name="tela-thumb-prewarm", daemon=True).start()
 
 
+@app.on_event("shutdown")
+def _shutdown_serve_engine() -> None:
+    """中台退出时关闭常驻引擎，释放显存（用户约定：关中台才释放）。"""
+    try:
+        from studio.serve_manager import ServeManager
+        ServeManager.instance().shutdown()
+    except Exception:
+        pass
+
+
 app.mount("/outputs", StaticFiles(directory=str(OUTPUT_DIR)), name="outputs")
 app.mount("/static", StaticFiles(directory=str(STUDIO_DIR / "static")), name="static")
 
@@ -2363,11 +2404,15 @@ def select_quant_and_lora_flags(
             flags += ["--lora", token]
         lora_low = str((loras[0].get("path") if isinstance(loras[0], dict) else loras[0]) or "").lower()
     else:
-        flags += ["--lora", "none"]
         lora_low = (lora_file or "none").lower()
         if lora_file and lora_low != "none":
+            # 有真实 LoRA 时只传它一次：tela 的 --lora 是单值参数（none|file），
+            # 同时传 `--lora none --lora file` 会让参数解析失败、子进程退出码 5。
             suffix = ":1.0:branch" if is_int4 else ":1.0"
             flags += ["--lora", f"{lora_file}{suffix}"]
+        else:
+            # 确实没有 LoRA 才显式声明 none，避免引擎套用预置 LoRA
+            flags += ["--lora", "none"]
 
     # Step & Sampler resolution: 显式 engine 值优先；否则 steps 参数；否则按 LoRA 名自动匹配
     # CFG 不再接受方案里的显式值：所有方案统一走引擎自动推荐值（下方 LoRA 自动策略）。
@@ -2887,6 +2932,13 @@ def api_status() -> dict[str, Any]:
             "last_result": TASKS.last_result,
         },
     }
+
+
+@app.get("/api/serve/status")
+def api_serve_status() -> dict[str, Any]:
+    """常驻引擎状态（只读）：idle 未加载 / starting 加载中 / running 常驻中。"""
+    from studio.serve_manager import ServeManager
+    return ServeManager.instance().status()
 
 
 @app.get("/api/task")
@@ -4886,6 +4938,25 @@ def _is_audio_path(p: str) -> bool:
     return Path(p).suffix.lower() in (".wav", ".mp3", ".m4a", ".flac", ".aac", ".ogg")
 
 
+# 常驻 serve 启动参数：剔除只适合"每次请求"的参数，其余作为模型身份的一部分固定下来
+_SERVE_PER_REQUEST_FLAGS = {"--steps", "--cfg", "--sampler", "--shift", "--knots"}
+
+
+def _serve_launch_flags(render_flags: list[str]) -> list[str]:
+    """把 render 参数转成 serve 启动参数：剔除每请求项（steps/cfg/sampler 等）。"""
+    out: list[str] = []
+    skip = False
+    for item in render_flags:
+        if skip:
+            skip = False
+            continue
+        if item in _SERVE_PER_REQUEST_FLAGS:
+            skip = True
+            continue
+        out.append(item)
+    return out
+
+
 def _worker_gen_image(req: ImageGenReq, cfg: dict[str, Any], vram_tier: float) -> dict[str, Any]:
     models_dir = cfg["models_dir"]
     size = IMAGE_SIZE_MAP.get((req.aspect, req.megapixels), "1728x2368")
@@ -4896,7 +4967,89 @@ def _worker_gen_image(req: ImageGenReq, cfg: dict[str, Any], vram_tier: float) -
     final_ckpt, final_lora = resolve_auto_checkpoint_and_lora(models_dir, req.checkpoint, req.lora, "image")
     vram_gb = float(vram_tier) if isinstance(vram_tier, (int, float)) else 0.0
     policy = cfg.get("vram_policy", "auto")
+    engine_opts = getattr(req, "engine", None) or {}
 
+    refs = [r.strip() for r in req.ref_images if r.strip()]
+    if not refs and req.ref_image.strip():
+        refs = [req.ref_image.strip()]
+    refs = refs[:9]
+
+    prompt = req.prompt.strip()
+    extra = (getattr(req, "extra_args", "") or "").strip()
+
+    # ===== 常驻引擎路径：仅"纯文生图"（无参考图、无额外 CLI 参数）走常驻 =====
+    # 参考图生图走 /v1/images/edits（multipart），阶段 A 暂不接入，保持原 render。
+    # 任何失败都自动回退 render，绝不中断用户任务。
+    if not refs and not extra:
+        try:
+            from studio.serve_manager import ServeManager
+            mgr = ServeManager.instance()
+            render_flags = select_quant_and_lora_flags(
+                final_ckpt, final_lora, vram_gb, policy, steps=0, is_video=False,
+                loras=getattr(req, "loras", None), engine=engine_opts,
+            )
+            launch_args = [
+                "--models", models_dir,
+                "--checkpoint", final_ckpt,
+                *_serve_launch_flags(render_flags),
+            ]
+            # image_vae 显式非 auto 时作为启动参数透传（auto 用引擎默认即可）
+            image_vae = str(engine_opts.get("image_vae") or "auto")
+            if image_vae != "auto":
+                launch_args += ["--image-vae", image_vae]
+            # 常驻引擎没有 render 模式的 ANSI HUD，进度写在 serve.log 里。
+            # 这里把新增行实时转发到「生成中」框（hud_status）和日志（[进度]），
+            # 让用户重新看到权重加载 / DiT 推理 / decode 的滚动动画。
+            _serve_hud_seen: set[str] = set()
+
+            def _on_serve_line(line: str) -> None:
+                s = line.strip()
+                if not s:
+                    return
+                low = s.lower()
+                # 过滤：性能调试行和过长的时间戳行不进 HUD，避免刷屏
+                if low.startswith("[tela:perf") or low.startswith("["):
+                    return
+                key = s[:120]
+                if key in _serve_hud_seen:
+                    return
+                _serve_hud_seen.add(key)
+                # 前端「生成中」框的最新状态行
+                TASKS.update_hud_status(s)
+                # 日志抽屉 / latest_debug.log 的滚动进度行
+                TASKS.log(s, is_progress_cr=True)
+
+            mgr.ensure(launch_args, log=TASKS.log, on_line=_on_serve_line)
+            png_bytes = mgr.generate_image(
+                prompt=prompt,
+                size=size,
+                seed=int(req.seed),
+                steps=int(req.steps or 0),
+                cfg=None,
+                log=TASKS.log,
+                cancel_check=lambda: TASKS.cancel_flag,
+                on_line=_on_serve_line,
+            )
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(png_bytes)
+            TASKS.log(f"[常驻] 生图完成（引擎保持常驻，{size}）")
+            return {
+                "kind": "image",
+                "url": f"/outputs/images/{out_name}",
+                "name": out_name,
+                "size": size,
+            }
+        except Exception as exc:
+            if TASKS.cancel_flag:
+                raise RuntimeError("任务已手动取消")
+            TASKS.log(f"[常驻] 本次走常规引擎（常驻模式暂不可用：{exc}）")
+            # 回退前先释放常驻进程，避免两份显存同时占用导致 render OOM
+            try:
+                ServeManager.instance().shutdown(log=TASKS.log)
+            except Exception:
+                pass
+
+    # ===== 常规 render 路径（参考图生图 / 额外参数 / 常驻失败回退）=====
     cmd = [
         str(TELA_EXE),
         "render",
@@ -4905,9 +5058,9 @@ def _worker_gen_image(req: ImageGenReq, cfg: dict[str, Any], vram_tier: float) -
         "--checkpoint",
         final_ckpt,
         "--image-vae",
-        str((getattr(req, "engine", {}) or {}).get("image_vae") or "auto"),
+        str(engine_opts.get("image_vae") or "auto"),
         *select_quant_and_lora_flags(final_ckpt, final_lora, vram_gb, policy, steps=req.steps, is_video=False,
-                                     loras=getattr(req, "loras", None), engine=getattr(req, "engine", None)),
+                                     loras=getattr(req, "loras", None), engine=engine_opts),
         "--size",
         size,
         "--frames",
@@ -4917,12 +5070,6 @@ def _worker_gen_image(req: ImageGenReq, cfg: dict[str, Any], vram_tier: float) -
         *parse_extra_cli_args(req.extra_args),
     ]
 
-    refs = [r.strip() for r in req.ref_images if r.strip()]
-    if not refs and req.ref_image.strip():
-        refs = [req.ref_image.strip()]
-    refs = refs[:9]
-
-    prompt = req.prompt.strip()
     if refs:
         mp_cap = "0.92mp" if len(refs) <= 2 else "0.5mp"
         for rp in refs:
@@ -5822,13 +5969,35 @@ def _open_app_window(url: str) -> None:
     webbrowser.open(url)
 
 
+def _set_console_title(port: int) -> None:
+    """给可见控制台窗口设置可辨识标题：端口 + PID 就是实际占端口的进程，
+    便于在任务栏/任务管理器里一眼认出这个后端是谁启动的、占哪个端口。"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        label = os.environ.get("TELA_TITLE_LABEL", "Tela中台")
+        ctypes.windll.kernel32.SetConsoleTitleW(
+            f"【{label}】端口={port} PID={os.getpid()}"
+        )
+    except Exception:
+        pass
+
+
 def main() -> None:
     import uvicorn
 
-    port = _find_free_port(17860)
+    # TELA_PORT 显式指定端口（测试用，避免抢占 17860 干扰桌面端正常启动）
+    try:
+        forced_port = int(os.environ.get("TELA_PORT", "0") or "0")
+    except ValueError:
+        forced_port = 0
+    port = forced_port or _find_free_port(17860)
+    _set_console_title(port)
     url = f"http://127.0.0.1:{port}"
     print(f"\n========================================================")
     print(f"  Tela 创作中台已启动：{url}")
+    print(f"  端口={port}  PID={os.getpid()}")
     print(f"  (请保持此后台黑框开启，关闭界面窗口即可退出使用)")
     print(f"========================================================\n")
     if os.environ.get("TELA_NO_BROWSER") != "1":
