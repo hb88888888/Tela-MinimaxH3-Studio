@@ -15,6 +15,8 @@ venv/
 
 # 本地配置、生成产物与缓存（studio_config.json 可能包含用户 API Key）
 studio_config.json
+# 开发机私有方案配置：个人 LoRA / 自定义方案只放这里，永不进 git、不进发行包
+workflows.local.json
 outputs/
 models/
 dist_fan_bundle/

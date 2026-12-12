@@ -19,6 +19,8 @@
 
 ### Added
 
+- **开发/发布配置隔离机制**：新增开发机私有配置 `workflows.local.json`（已加入 .gitignore），个人 LoRA/自定义方案只放这里。后端 `load_workflows`/`save_workflows` 改为开发模式优先读写 local 文件、打包模式（TELA_USERDATA）仍走运行时 userData，local 文件绝不进 git 与发行包；develop 合并到 main 时不会带出任何个人配置
+- 新增发布净化校验 `tools/check_release_clean.js`：打包前扫描真正入包的文件，发现个人 LoRA 名（my_lora/neon_metropolis）、workflows.json 里的 Pika 私有方案、前端 Pika LoRA 占位符即中止打包；已接入打包工程 `npm run dist` 前置校验
 - 自定义方案「新建方案」弹窗的步数字段新增说明叹号，输入框提示改为「步数填 0 时，引擎会按当前模型和采样器自动选择推荐步数。」，min 调整为 0 允许填 0
 - 采样步数字段（换人图 / 生图）新增与顶栏「引擎待命」同款说明叹号，悬浮解释步数为 0 时由引擎自动选择推荐步数
 - 自定义方案「新建」按钮加大并高亮为主按钮，查看 / 编辑 / 删除按钮增加彩色样式与图标，提升可见性
@@ -34,7 +36,7 @@
 
 ### Fixed
 
-- 移除仓库 workflows.json 中残留的个人 LoRA 配置（`my_lora_mmh3i-000064.safetensors`），避免源码分发时带出个人配置；本地个人配置继续保留并通过 git skip-worktree 隔离，不再进版本库
+- 移除仓库 workflows.json 中的 Pika 2步/Pika 8步私有方案与个人 LoRA 配置（`my_lora_mmh3i-000064.safetensors`），仓库模板只保留干净的 H3生图方案；前端 LoRA 输入框占位符改为通用示例文字
 - 「开发与建议」当前版本号由硬编码 v1.0 改为动态读取客户端版本（打开该页时同步刷新），与版本更新页保持一致
 
 ---

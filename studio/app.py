@@ -54,15 +54,34 @@ TELA_EXE = BIN_DIR / ("tela.exe" if os.name == "nt" else "tela")
 OUTPUT_DIR = ROOT_DIR / "outputs"
 CONFIG_FILE = ROOT_DIR / "studio_config.json"
 WORKFLOWS_FILE = ROOT_DIR / "workflows.json"
+# 开发机本地私有方案配置：仅开发模式生效，永远不进 git、不进发行包。
+# 文件存在时优先读写它，仓库里的 workflows.json 保持为不含个人配置的干净模板。
+WORKFLOWS_LOCAL_FILE = ROOT_DIR / "workflows.local.json"
+
+
+def _active_workflows_file() -> Path:
+    """返回当前实际读写的方案配置文件。
+
+    - 打包模式（设置了 TELA_USERDATA）：始终用运行时的 userData 配置，
+      即使包里混入 local 文件也不生效，杜绝个人配置被发布。
+    - 开发模式：若存在 workflows.local.json 则用它（个人配置），
+      否则用仓库的干净模板 workflows.json。
+    """
+    if os.environ.get("TELA_USERDATA", "").strip():
+        return WORKFLOWS_FILE
+    if WORKFLOWS_LOCAL_FILE.is_file():
+        return WORKFLOWS_LOCAL_FILE
+    return WORKFLOWS_FILE
 
 
 def load_workflows() -> dict[str, Any]:
-    """读取命名工作流预设注册表（workflows.json）。文件不存在时返回空表。"""
+    """读取命名工作流预设注册表。文件不存在时返回空表。"""
     fallback: dict[str, Any] = {"version": 1, "workflows": {}}
-    if not WORKFLOWS_FILE.is_file():
+    active = _active_workflows_file()
+    if not active.is_file():
         return fallback
     try:
-        data = json.loads(WORKFLOWS_FILE.read_text(encoding="utf-8"))
+        data = json.loads(active.read_text(encoding="utf-8"))
         if isinstance(data, dict) and isinstance(data.get("workflows"), dict):
             return data
     except Exception:
@@ -73,9 +92,10 @@ def load_workflows() -> dict[str, Any]:
 def save_workflows(data: dict[str, Any]) -> None:
     if not isinstance(data, dict) or not isinstance(data.get("workflows"), dict):
         raise ValueError("workflows 结构无效")
-    tmp = WORKFLOWS_FILE.with_suffix(".json.tmp")
+    active = _active_workflows_file()
+    tmp = active.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(WORKFLOWS_FILE)
+    tmp.replace(active)
 
 # 本机 UI 状态缓存：刻意放在包体目录之外（与 Tela-H3-Studio 同级），
 # 这样打包/上传 GitHub 时不会把个人素材路径与提示词带出去；也不落在 C 盘。
