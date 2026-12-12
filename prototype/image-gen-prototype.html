@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>生图模块 · 纵向流水线原型 · Tela 创作中台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+/* ==========================================================================
+   设计令牌 —— 更精致的暗色升级
+   延续：IBM Plex Mono（数据/编号）+ Noto Sans SC（正文）+ 单一青蓝强调色
+   升级：多层氛围光、玻璃质感层次、流水线竖轴、发光节点、编排入场动效
+   ========================================================================== */
+:root {
+  --bg: #0a0d0e;
+  --surface: #121718;
+  --surface-2: #171d1e;
+  --surface-3: #1f2728;
+  --surface-4: #2a3536;
+  --line: rgba(233, 238, 238, .10);
+  --line-soft: rgba(233, 238, 238, .055);
+  --line-strong: rgba(233, 238, 238, .18);
+  --text: #edf2f2;
+  --muted: #97a3a3;
+  --faint: #697575;
+  --accent: #4ee0c8;
+  --accent-2: #3fb8e8;
+  --accent-soft: rgba(78, 224, 200, .12);
+  --accent-line: rgba(78, 224, 200, .34);
+  --amber: #e6ad55;
+  --danger: #f07a68;
+  --radius: 12px;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+  --sans: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --dur: 260ms;
+  --shadow-1: 0 2px 10px rgba(0, 0, 0, .30);
+  --shadow-2: 0 12px 36px rgba(0, 0, 0, .40);
+  --shadow-3: 0 28px 72px rgba(0, 0, 0, .52);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background:
+    radial-gradient(900px 460px at 12% -6%, rgba(78, 224, 200, .10), transparent 60%),
+    radial-gradient(760px 420px at 96% 2%, rgba(63, 184, 232, .09), transparent 58%),
+    radial-gradient(680px 520px at 50% 108%, rgba(78, 224, 200, .05), transparent 62%),
+    var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+/* 顶部极细网格线，营造工程台氛围 */
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: 220px; pointer-events: none; z-index: 0;
+  background-image:
+    linear-gradient(rgba(233,238,238,.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(233,238,238,.028) 1px, transparent 1px);
+  background-size: 34px 34px;
+  -webkit-mask-image: linear-gradient(#000, transparent);
+  mask-image: linear-gradient(#000, transparent);
+}
+/* 噪点颗粒 */
+body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: .035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { display: none !important; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ================= 顶栏 ================= */
+.topbar {
+  position: relative; z-index: 2;
+  height: 58px; padding: 0 clamp(20px, 5vw, 56px);
+  display: flex; align-items: center; gap: 22px;
+  border-bottom: 1px solid var(--line-soft);
+  background: linear-gradient(180deg, rgba(18,23,24,.82), rgba(10,13,14,.34));
+  backdrop-filter: blur(12px);
+}
+.brand { display: flex; align-items: center; gap: 11px; }
+.brand-mark {
+  width: 26px; height: 26px; border-radius: 7px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  display: grid; place-items: center; color: #06201c; font: 600 13px var(--mono);
+  box-shadow: 0 0 22px rgba(78,224,200,.30);
+}
+.brand-name { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.brand-name small { display: block; font: 9px var(--mono); color: var(--faint); letter-spacing: .14em; }
+
+.modes { display: flex; gap: 4px; margin-left: 14px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.mode {
+  height: 30px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--muted); font-size: 11.5px; display: inline-flex; align-items: center; gap: 7px;
+  transition: color var(--dur), background var(--dur);
+}
+.mode:hover { color: var(--text); }
+.mode.active { color: var(--text); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.mode .new { font: 8px var(--mono); color: #fff; background: #ff7a45; padding: 1px 5px; border-radius: 7px; }
+
+.top-meta { margin-left: auto; display: flex; align-items: center; gap: 18px; font: 10.5px var(--mono); color: var(--faint); }
+.top-meta .dot { display: inline-flex; align-items: center; gap: 7px; }
+.top-meta .dot i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.icon-btn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); display: grid; place-items: center; }
+.icon-btn:hover { color: var(--accent); border-color: var(--accent-line); }
+
+/* ================= 纵向流水线 ================= */
+.pipe {
+  position: relative; z-index: 1;
+  width: min(1040px, calc(100vw - 44px)); margin: 30px auto 70px;
+  /* 纵向撑满视口：首段提示词自动吸收多余高度，消除底部大块空白 */
+  display: flex; flex-direction: column;
+  min-height: calc(100vh - 158px); /* 顶栏 58px + 上下 margin 30/70px */
+}
+.pipe-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 0 0 22px 62px; }
+.pipe-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.pipe-head h1 span { color: var(--accent); }
+.pipe-head p { margin: 4px 0 0; color: var(--faint); font-size: 11.5px; }
+.pipe-head .hint { font: 10.5px var(--mono); color: var(--faint); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
+
+.stage {
+  position: relative; margin-left: 62px; margin-bottom: 16px; flex: 0 0 auto;
+  background: linear-gradient(180deg, rgba(23,29,30,.92), rgba(18,23,24,.92));
+  border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+}
+/* 首段提示词：随视口高度自动拉高，吃掉流水线底部的空白 */
+.stage.stage-prompt {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+}
+.stage.stage-prompt .stage-body { flex: 1 1 auto; min-height: 0; display: flex; }
+.prompt-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+/* 左侧流水线竖轴 + 发光节点 */
+.stage::before {
+  content: ""; position: absolute; left: -42px; top: -18px; bottom: -18px; width: 1px;
+  background: linear-gradient(180deg, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
+}
+.stage::after {
+  content: attr(data-no); position: absolute; left: -62px; top: 18px;
+  width: 40px; height: 40px; border-radius: 11px;
+  display: grid; place-items: center;
+  font: 500 13px var(--mono); color: var(--accent);
+  background: var(--surface-2); border: 1px solid var(--accent-line);
+  box-shadow: 0 0 0 4px var(--bg), 0 0 22px rgba(78,224,200,.16);
+}
+.stage-label { display: flex; align-items: center; gap: 10px; padding: 13px 18px; border-bottom: 1px solid var(--line-soft); }
+.stage-label b { font-size: 12px; font-weight: 600; }
+.stage-label .en { font: 9.5px var(--mono); color: var(--faint); letter-spacing: .12em; text-transform: uppercase; }
+.stage-label .meta { margin-left: auto; font: 10px var(--mono); color: var(--faint); }
+.stage-body { padding: 16px 18px; }
+
+/* ---------- 01 提示词 ---------- */
+.prompt-box {
+  position: relative; width: 100%; min-height: 118px; flex: 1 1 auto; resize: none;
+  padding: 14px 16px 26px; border-radius: 9px;
+  background: var(--bg); border: 1px solid var(--line);
+  color: var(--text); font-size: 13px; line-height: 1.75;
+  transition: border-color var(--dur), box-shadow var(--dur);
+}
+.prompt-box::placeholder { color: var(--faint); }
+.prompt-box:focus { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.prompt-foot { position: absolute; left: 16px; right: 14px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+.prompt-count { font: 10px var(--mono); color: var(--faint); }
+.tpl-btn {
+  border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2);
+  color: var(--muted); font-size: 10.5px; padding: 4px 10px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.tpl-btn:hover { color: var(--accent); border-color: var(--accent-line); }
+.anchor { position: relative; }
+.tpl-pop {
+  position: absolute; z-index: 20; left: 0; bottom: calc(100% + 10px); width: 340px;
+  padding: 12px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-3);
+}
+.tpl-pop h4 { margin: 0 0 9px; font-size: 11px; font-weight: 600; display: flex; justify-content: space-between; }
+.tpl-pop h4 span { font: 9.5px var(--mono); color: var(--faint); font-weight: 400; }
+.chip { display: block; width: 100%; text-align: left; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--surface-2); color: var(--muted); padding: 8px 10px; margin-bottom: 6px; font-size: 11px; }
+.chip:last-child { margin-bottom: 0; }
+.chip:hover { color: var(--text); border-color: var(--accent-line); background: var(--accent-soft); }
+
+/* ---------- 02 参数胶囊行 ---------- */
+.params { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 9px; }
+.param { position: relative; }
+.param-btn {
+  width: 100%; height: 46px; padding: 0 12px; border-radius: 9px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  display: flex; flex-direction: column; justify-content: center; gap: 1px; text-align: left;
+  transition: border-color var(--dur), background var(--dur);
+}
+.param-btn:hover, .param-btn.open { border-color: var(--accent-line); background: var(--surface-3); }
+.param-btn .k { font: 9px var(--mono); color: var(--faint); letter-spacing: .08em; }
+.param-btn .v { font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.param-btn .v .mono { color: var(--accent); }
+.param-pop {
+  position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; min-width: 100%;
+  padding: 12px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-3);
+}
+.param-pop.wide { min-width: 300px; }
+.param-pop h4 { margin: 0 0 9px; font-size: 10.5px; color: var(--muted); font-weight: 500; }
+.opt-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt { height: 34px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 11px; }
+.opt:hover { color: var(--text); border-color: var(--line-strong); }
+.opt.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.ratio-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 46px; height: 50px; }
+.ratio-opt i { display: block; border: 1.5px solid currentColor; border-radius: 2px; opacity: .8; }
+
+/* ---------- 03 执行条 ---------- */
+.exec { display: flex; align-items: center; gap: 10px; }
+.exec .ghost {
+  height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--muted); font-size: 11.5px;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.exec .ghost:hover { color: var(--text); border-color: var(--line-strong); }
+.exec .ghost svg { width: 15px; height: 15px; }
+.exec .grow { flex: 1; }
+.gen-btn {
+  height: 44px; min-width: 158px; padding: 0 22px; border: 0; border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #05201c; font-size: 13px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  box-shadow: 0 8px 26px rgba(78,224,200,.24), inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur);
+}
+.gen-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(78,224,200,.36), inset 0 1px 0 rgba(255,255,255,.35); }
+.gen-btn:active { transform: translateY(0); }
+.gen-btn svg { width: 16px; height: 16px; }
+.gen-btn kbd { font: 9px var(--mono); padding: 2px 5px; border-radius: 4px; background: rgba(5,32,28,.22); }
+.seed-wrap { display: flex; align-items: center; gap: 10px; padding: 12px 0 2px; }
+.seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 10.5px; }
+.seg button.active { color: var(--text); background: var(--surface-4); }
+.seed-wrap input { width: 120px; height: 32px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); padding: 0 10px; font: 11px var(--mono); color: var(--accent); }
+.seed-wrap .note { font-size: 10px; color: var(--faint); }
+
+/* ---------- 04 画布 ---------- */
+.canvas-stage { position: relative; }
+.canvas-wrap {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px;
+  background: #0d1112; border: 1px solid var(--line);
+  display: grid; place-items: center; cursor: grab;
+}
+.canvas-wrap.dragging { cursor: grabbing; }
+.canvas-wrap .art {
+  position: absolute; inset: 0; transform-origin: center center; will-change: transform;
+  background:
+    radial-gradient(120% 90% at 70% 18%, rgba(255,214,170,.9), transparent 42%),
+    linear-gradient(180deg, #2b3a46 0%, #6b5a55 46%, #c98a5e 68%, #2a1d1a 100%);
+}
+.canvas-wrap .art::before {
+  content: ""; position: absolute; left: -10%; right: -10%; bottom: -6%; height: 46%;
+  background: linear-gradient(180deg, rgba(20,15,14,0), rgba(14,10,10,.92));
+  clip-path: polygon(0 62%, 14% 40%, 27% 58%, 42% 20%, 57% 52%, 71% 30%, 86% 55%, 100% 38%, 100% 100%, 0 100%);
+}
+.canvas-wrap .art::after {
+  content: ""; position: absolute; left: 34%; top: 26%; width: 58px; height: 58px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,240,210,.95), rgba(255,205,150,.15) 60%, transparent 72%);
+  filter: blur(1px);
+}
+.canvas-tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; z-index: 3; }
+.canvas-tools button {
+  height: 30px; padding: 0 11px; border-radius: 7px; font-size: 10.5px;
+  border: 1px solid var(--line-strong); background: rgba(10,13,14,.72); color: var(--text); backdrop-filter: blur(8px);
+}
+.canvas-tools button:hover { color: var(--accent); border-color: var(--accent-line); }
+.canvas-badge {
+  position: absolute; left: 12px; bottom: 12px; z-index: 3;
+  padding: 6px 10px; border-radius: 7px; background: rgba(10,13,14,.72); backdrop-filter: blur(8px);
+  border: 1px solid var(--line); font: 10px var(--mono); color: var(--muted);
+}
+.canvas-badge b { color: var(--accent); font-weight: 500; }
+.zoom-hint {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3;
+  font: 10px var(--mono); color: var(--faint); background: rgba(10,13,14,.66); padding: 5px 12px; border-radius: 20px;
+}
+.gen-overlay {
+  position: absolute; inset: 0; z-index: 4; display: grid; place-items: center;
+  background: rgba(10,13,14,.86); backdrop-filter: blur(4px);
+}
+.gen-overlay .ring { width: 54px; height: 54px; border-radius: 50%; border: 3px solid var(--surface-4); border-top-color: var(--accent); animation: spin .9s linear infinite; margin: 0 auto 14px; }
+.gen-overlay .txt { text-align: center; font-size: 12px; color: var(--text); }
+.gen-overlay .txt small { display: block; margin-top: 5px; font: 10px var(--mono); color: var(--accent); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- 05 画廊胶片 ---------- */
+.gallery { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+.gallery::-webkit-scrollbar { height: 6px; }
+.gallery::-webkit-scrollbar-thumb { background: var(--surface-4); border-radius: 10px; }
+.film {
+  position: relative; flex: 0 0 104px; height: 104px; border-radius: 9px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--surface-3); padding: 0;
+  transition: transform var(--dur) var(--ease), border-color var(--dur);
+}
+.film:nth-child(1) { background: linear-gradient(160deg, #6b5a55, #c98a5e 55%, #2a1d1a); }
+.film:nth-child(2) { background: linear-gradient(160deg, #2b4a5e, #4e8fa8 55%, #122a33); }
+.film:nth-child(3) { background: linear-gradient(160deg, #4a2b5e, #9a5ec9 55%, #22122f); }
+.film:nth-child(4) { background: linear-gradient(160deg, #5e4a2b, #d1a24e 55%, #2f2212); }
+.film:nth-child(5) { background: linear-gradient(160deg, #2b5e46, #4ec98e 55%, #122f22); }
+.film:hover { transform: translateY(-3px); border-color: var(--accent); }
+.film.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), 0 0 22px rgba(78,224,200,.20); }
+.film .idx { position: absolute; left: 6px; bottom: 6px; font: 9px var(--mono); color: #fff; background: rgba(8,10,10,.66); padding: 1px 5px; border-radius: 4px; }
+.film-add { flex: 0 0 104px; height: 104px; border: 1px dashed var(--surface-4); border-radius: 9px; background: transparent; color: var(--faint); font-size: 20px; }
+.film-add:hover { color: var(--accent); border-color: var(--accent-line); }
+
+/* ================= 队列悬浮 ================= */
+.queue-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); width: 320px; z-index: 25;
+  padding: 14px; border-radius: 11px; background: var(--surface-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-3);
+}
+.queue-pop h4 { margin: 0 0 10px; font-size: 11.5px; display: flex; justify-content: space-between; }
+.queue-pop h4 span { font: 10px var(--mono); color: var(--accent); }
+.qrow { display: flex; align-items: center; gap: 9px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 10.5px; }
+.qrow:first-of-type { border-top: 0; }
+.qrow .thumb { width: 32px; height: 32px; border-radius: 6px; flex: 0 0 auto; }
+.qrow .g { flex: 1; min-width: 0; }
+.qrow .g b { display: block; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qrow .g small { color: var(--faint); font: 9.5px var(--mono); }
+.tag { padding: 2px 7px; border-radius: 20px; font: 9px var(--mono); }
+.tag.run { color: var(--accent); background: var(--accent-soft); }
+.tag.wait { color: var(--muted); background: var(--surface-4); }
+
+/* ================= Toast ================= */
+.toast {
+  position: fixed; left: 50%; bottom: 34px; transform: translate(-50%, 20px); z-index: 60;
+  padding: 11px 18px; border-radius: 9px; background: var(--surface-3); border: 1px solid var(--accent-line);
+  box-shadow: var(--shadow-3); font-size: 11.5px; color: var(--text); opacity: 0; pointer-events: none;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast b { color: var(--accent); }
+
+/* ================= 入场编排 ================= */
+.rv { opacity: 0; transform: translateY(18px); }
+@media (prefers-reduced-motion: no-preference) {
+  .rv.in { opacity: 1; transform: none; transition: opacity 560ms var(--ease), transform 560ms var(--ease); }
+  .rv[data-d="1"].in { transition-delay: 60ms; }
+  .rv[data-d="2"].in { transition-delay: 140ms; }
+  .rv[data-d="3"].in { transition-delay: 220ms; }
+  .rv[data-d="4"].in { transition-delay: 300ms; }
+  .rv[data-d="5"].in { transition-delay: 380ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv { opacity: 1 !important; transform: none !important; }
+  .gen-overlay .ring { animation: none; }
+}
+
+/* ================= 响应式 ================= */
+@media (max-width: 720px) {
+  .top-meta .hide-sm, .pipe-head .hint { display: none; }
+  .modes { margin-left: 0; }
+  .pipe-head { margin-left: 0; }
+  .stage { margin-left: 0; }
+  .stage::before { display: none; }
+  .stage::after { left: 12px; top: -14px; width: 30px; height: 30px; font-size: 10px; }
+  .params { grid-template-columns: 1fr 1fr; }
+  .exec { flex-wrap: wrap; }
+  .gen-btn { width: 100%; }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ 顶栏 ============ -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">T</div>
+    <div class="brand-name">Tela 创作中台<small>IMAGE STUDIO</small></div>
+  </div>
+  <nav class="modes" aria-label="图像模式">
+    <button class="mode active" id="modeGen" onclick="switchMode('gen')">🖼️ 文生图</button>
+    <button class="mode" id="modeEdit" onclick="switchMode('edit')">✏️ 图像编辑 <span class="new">NEW</span></button>
+  </nav>
+  <div class="top-meta">
+    <span class="dot hide-sm"><i></i>引擎 v0.5.17 · RTX 4060 Ti 16GB</span>
+    <span class="mono hide-sm">队列 <b id="topQueue" style="color:var(--accent)">2</b></span>
+    <button class="icon-btn" title="主题" onclick="toast('主题设置')">◐</button>
+  </div>
+</header>
+
+<!-- ============ 纵向流水线 ============ -->
+<main class="pipe">
+  <div class="pipe-head rv in" data-d="1">
+    <div>
+      <h1>把想象<span>变成画面</span></h1>
+      <p>四步完成创作 · 从上到下，一气呵成</p>
+    </div>
+    <div class="hint">纵向流水线布局 · 审核原型</div>
+  </div>
+
+  <!-- 01 提示词 -->
+  <section class="stage stage-prompt rv in" data-no="01" data-d="2">
+    <div class="stage-label"><b>描述画面</b><span class="en">Prompt</span><span class="meta">支持自然语言 · 中文友好</span></div>
+    <div class="stage-body">
+      <div class="prompt-wrap">
+        <textarea class="prompt-box" id="promptBox" maxlength="2000" placeholder="描述你想生成的画面，例如：全身照，一位清冷气质的东方古风仙侠少女正面站在烟雨江南庭院中，身穿月白色真丝广袖汉服长裙，柔和自然晨光，35mm 电影摄影质感" oninput="countPrompt()"></textarea>
+        <div class="prompt-foot">
+          <span class="prompt-count" id="promptCount">0 / 2000</span>
+          <span class="anchor">
+            <button class="tpl-btn" onclick="toggleTpl(event)">✦ 套用生图模板</button>
+            <div class="tpl-pop hidden" id="tplPop">
+              <h4>套用生图模板 <span>常用提示词</span></h4>
+              <button class="chip" onclick="useTpl(this)">🎬 电影人像 · 45° 侧逆光，浅景深，胶片颗粒，8K 写实</button>
+              <button class="chip" onclick="useTpl(this)">🏯 国风仙侠 · 东方古风，烟雨庭院，广袖汉服，柔光仙气</button>
+              <button class="chip" onclick="useTpl(this)">📷 产品静物 · 极简背景，柔光棚拍，高光边缘，商业质感</button>
+              <button class="chip" onclick="useTpl(this)">🌆 赛博夜景 · 霓虹反射，雨夜街头，电影级色调，超清细节</button>
+            </div>
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 参数 -->
+  <section class="stage rv in" data-no="02" data-d="3">
+    <div class="stage-label"><b>生成参数</b><span class="en">Parameters</span><span class="meta">点击每项调整</span></div>
+    <div class="stage-body">
+      <div class="params">
+        <div class="param" id="pScheme">
+          <button class="param-btn" onclick="togglePop('schemePop', this)">
+            <span class="k">方案 / 模型</span>
+            <span class="v" id="schemeVal">🤖 自动推荐方案（默认）</span>
+          </button>
+          <div class="param-pop wide hidden" id="schemePop">
+            <h4>选择方案</h4>
+            <div class="opt-grid">
+              <button class="opt active" onclick="pickScheme(this, '🤖 自动推荐方案（默认）')">🤖 自动推荐</button>
+              <button class="opt" onclick="pickScheme(this, '🧩 H3 图像通用')">🧩 H3 图像通用</button>
+              <button class="opt" onclick="pickScheme(this, '⚡ 8step 极速')">⚡ 8step 极速</button>
+              <button class="opt" onclick="pickScheme(this, '🎨 写实摄影')">🎨 写实摄影</button>
+            </div>
+          </div>
+        </div>
+        <div class="param" id="pRatio">
+          <button class="param-btn" onclick="togglePop('ratioPop', this)">
+            <span class="k">画面比例</span>
+            <span class="v mono" id="ratioVal">9:16</span>
+          </button>
+          <div class="param-pop hidden" id="ratioPop">
+            <h4>比例</h4>
+            <div class="opt-grid">
+              <button class="opt ratio-opt active" onclick="pickRatio(this,'9:16')"><i style="width:12px;height:20px"></i>9:16</button>
+              <button class="opt ratio-opt" onclick="pickRatio(this,'3:4')"><i style="width:14px;height:19px"></i>3:4</button>
+              <button class="opt ratio-opt" onclick="pickRatio(this,'1:1')"><i style="width:17px;height:17px"></i>1:1</button>
+              <button class="opt ratio-opt" onclick="pickRatio(this,'16:9')"><i style="width:20px;height:12px"></i>16:9</button>
+            </div>
+          </div>
+        </div>
+        <div class="param" id="pQuality">
+          <button class="param-btn" onclick="togglePop('qualityPop', this)">
+            <span class="k">画质清晰度</span>
+            <span class="v mono" id="qualityVal">2K (4MP)</span>
+          </button>
+          <div class="param-pop hidden" id="qualityPop">
+            <h4>画质</h4>
+            <div class="opt-grid">
+              <button class="opt active" onclick="pickQuality(this,'2K (4MP)')">2K <span class="mono">(4MP)</span></button>
+              <button class="opt" onclick="pickQuality(this,'4K (8MP)')">4K <span class="mono">(8MP)</span></button>
+              <button class="opt" onclick="pickQuality(this,'5K (16MP)')">5K <span class="mono">(16MP)</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="param" id="pCount">
+          <button class="param-btn" onclick="togglePop('countPop', this)">
+            <span class="k">生成数量</span>
+            <span class="v mono" id="countVal">1 张</span>
+          </button>
+          <div class="param-pop hidden" id="countPop">
+            <h4>数量</h4>
+            <div class="opt-grid">
+              <button class="opt active" onclick="pickCount(this,1)">1 张</button>
+              <button class="opt" onclick="pickCount(this,2)">2 张</button>
+              <button class="opt" onclick="pickCount(this,4)">4 张</button>
+              <button class="opt" onclick="pickCount(this,8)">8 张</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 执行 -->
+  <section class="stage rv in" data-no="03" data-d="4">
+    <div class="stage-label"><b>开始生成</b><span class="en">Execute</span><span class="meta" id="execMeta">自动推荐 · 引擎默认采样参数</span></div>
+    <div class="stage-body">
+      <div class="exec">
+        <button class="ghost" onclick="toggleSeed()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          高级设置
+        </button>
+        <span class="anchor" style="position:relative;">
+          <button class="ghost" onclick="toggleQueue(event)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+            任务队列 <span class="mono" style="color:var(--accent)">2</span>
+          </button>
+          <div class="queue-pop hidden" id="queuePop">
+            <h4>任务队列 <span><b id="qCount">2</b> 项</span></h4>
+            <div class="qrow"><div class="thumb" style="background:linear-gradient(160deg,#6b5a55,#c98a5e)"></div><div class="g"><b>烟雨江南 · 仙侠少女</b><small>生成中 · 62%</small></div><span class="tag run">RUN</span></div>
+            <div class="qrow"><div class="thumb" style="background:linear-gradient(160deg,#2b4a5e,#4e8fa8)"></div><div class="g"><b>赛博夜景 · 霓虹街头</b><small>排队中</small></div><span class="tag wait">WAIT</span></div>
+          </div>
+        </span>
+        <span class="grow"></span>
+        <button class="gen-btn" onclick="generate()">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.4 2 5 13.2h5.2L9.8 22 19 10.4h-5.3L13.4 2Z"/></svg>
+          生成 <kbd>⌘↵</kbd>
+        </button>
+      </div>
+      <div class="seed-wrap hidden" id="seedWrap">
+        <div class="seg"><button class="active" onclick="pickSeed(this,'random')">随机种子</button><button onclick="pickSeed(this,'fixed')">固定种子</button></div>
+        <input type="number" class="hidden" id="seedInput" value="1489" />
+        <span class="note">固定种子可锁定满意效果，多张沿用同一 seed</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 画布 -->
+  <section class="stage rv in" data-no="04" data-d="5">
+    <div class="stage-label"><b>成品画布</b><span class="en">Canvas</span><span class="meta" id="canvasMeta">1728 × 2368 · 9:16 · 6 步</span></div>
+    <div class="stage-body canvas-stage">
+      <div class="canvas-wrap" id="canvasWrap">
+        <div class="art" id="canvasArt"></div>
+        <div class="canvas-tools">
+          <button onclick="toast('已复制到剪贴板')">📋 复制</button>
+          <button onclick="toast('已开始下载')">💾 下载</button>
+          <button onclick="toast('已在资源管理器中打开并选中')">📂 打开文件夹</button>
+        </div>
+        <div class="canvas-badge">当前作品 · <b id="canvasName">img_1209_143022</b></div>
+        <div class="zoom-hint">滚轮放大 · 拖拽平移 · 双击还原</div>
+        <div class="gen-overlay hidden" id="genOverlay">
+          <div>
+            <div class="ring"></div>
+            <div class="txt">正在生成…<small id="genStage">加载模型 · 12%</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 画廊 -->
+  <section class="stage rv in" data-no="05" data-d="5">
+    <div class="stage-label"><b>最近作品</b><span class="en">Gallery</span><span class="meta">点击缩略图切换画布 · 横向滚动</span></div>
+    <div class="stage-body">
+      <div class="gallery" id="gallery">
+        <button class="film active" onclick="pickFilm(this,'img_1209_143022')"><span class="idx">01</span></button>
+        <button class="film" onclick="pickFilm(this,'img_1209_141508')"><span class="idx">02</span></button>
+        <button class="film" onclick="pickFilm(this,'img_1209_135401')"><span class="idx">03</span></button>
+        <button class="film" onclick="pickFilm(this,'img_1208_224710')"><span class="idx">04</span></button>
+        <button class="film" onclick="pickFilm(this,'img_1208_220133')"><span class="idx">05</span></button>
+        <button class="film-add" onclick="toast('打开作品库')">＋</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ 交互（原型演示） ============ */
+const $ = id => document.getElementById(id);
+let toastTimer;
+function toast(msg) {
+  const t = $('toast');
+  t.innerHTML = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+function closeAll(except) {
+  ['tplPop','schemePop','ratioPop','qualityPop','countPop','queuePop'].forEach(id => {
+    if (id !== except) $(id)?.classList.add('hidden');
+  });
+  document.querySelectorAll('.param-btn').forEach(b => b.classList.remove('open'));
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.anchor') && !e.target.closest('.param')) closeAll();
+});
+
+function switchMode(m) {
+  $('modeGen').classList.toggle('active', m === 'gen');
+  $('modeEdit').classList.toggle('active', m === 'edit');
+  toast(m === 'gen' ? '文生图模式' : '图像编辑模式（原型另见 image-edit-prototype.html）');
+}
+function countPrompt() {
+  $('promptCount').textContent = $('promptBox').value.length + ' / 2000';
+}
+function toggleTpl(e) { e.stopPropagation(); const p = $('tplPop'); const open = p.classList.contains('hidden'); closeAll(); p.classList.toggle('hidden', !open); }
+function useTpl(btn) { $('promptBox').value = btn.textContent.replace(/^\S+\s/,''); countPrompt(); closeAll(); toast('已套用模板'); }
+
+function togglePop(id, btn) {
+  e_stop();
+  const p = $(id); const open = p.classList.contains('hidden');
+  closeAll(id);
+  p.classList.toggle('hidden', !open);
+  btn.classList.toggle('open', open);
+}
+function e_stop() { /* 事件由 document 委托统一关闭，按钮在 .param 内故不误关 */ }
+function pickScheme(btn, val) { $('schemeVal').textContent = val; $('execMeta').textContent = val.includes('自动') ? '自动推荐 · 引擎默认采样参数' : val.replace(/^\S+\s/,'') + ' · 方案参数'; document.querySelectorAll('#schemePop .opt').forEach(o => o.classList.remove('active')); btn.classList.add('active'); closeAll(); toast('方案已切换'); }
+function pickRatio(btn, val) { $('ratioVal').textContent = val; document.querySelectorAll('#ratioPop .opt').forEach(o => o.classList.remove('active')); btn.classList.add('active'); closeAll(); }
+function pickQuality(btn, val) { $('qualityVal').textContent = val; document.querySelectorAll('#qualityPop .opt').forEach(o => o.classList.remove('active')); btn.classList.add('active'); closeAll(); }
+function pickCount(btn, val) { $('countVal').textContent = val + ' 张'; document.querySelectorAll('#countPop .opt').forEach(o => o.classList.remove('active')); btn.classList.add('active'); closeAll(); }
+
+function toggleSeed() { $('seedWrap').classList.toggle('hidden'); }
+function pickSeed(btn, mode) { btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active')); btn.classList.add('active'); $('seedInput').classList.toggle('hidden', mode !== 'fixed'); }
+function toggleQueue(e) { e.stopPropagation(); const open = $('queuePop').classList.contains('hidden'); closeAll(); $('queuePop').classList.toggle('hidden', !open); }
+
+function generate() {
+  const ov = $('genOverlay');
+  ov.classList.remove('hidden');
+  const stages = ['加载模型 · 12%','采样去噪 · 48%','VAE 解码 · 81%','保存作品 · 96%'];
+  let i = 0;
+  $('genStage').textContent = stages[0];
+  const timer = setInterval(() => {
+    i++;
+    if (i < stages.length) $('genStage').textContent = stages[i];
+    else {
+      clearInterval(timer); ov.classList.add('hidden');
+      $('canvasName').textContent = 'img_1209_' + String(Math.floor(Math.random()*900000)+100000);
+      toast('<b>生成完成</b> · 已加入画布与作品画廊');
+    }
+  }, 700);
+}
+
+function pickFilm(btn, name) {
+  document.querySelectorAll('.film').forEach(f => f.classList.remove('active'));
+  btn.classList.add('active');
+  $('canvasName').textContent = name;
+  resetZoom();
+}
+
+/* ---------- 画布：滚轮放大 + 拖拽平移 + 双击还原 ---------- */
+const wrap = $('canvasWrap'), art = $('canvasArt');
+let scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
+function apply() { art.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`; }
+function resetZoom() { scale = 1; tx = 0; ty = 0; apply(); }
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = wrap.getBoundingClientRect();
+  const mx = e.clientX - rect.left - rect.width / 2;
+  const my = e.clientY - rect.top - rect.height / 2;
+  const prev = scale;
+  scale = Math.min(6, Math.max(1, scale * (e.deltaY < 0 ? 1.12 : 0.89)));
+  tx = mx - (mx - tx) * (scale / prev);
+  ty = my - (my - ty) * (scale / prev);
+  if (scale === 1) { tx = 0; ty = 0; }
+  apply();
+}, { passive: false });
+wrap.addEventListener('mousedown', e => {
+  if (scale <= 1) return;
+  dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; wrap.classList.add('dragging');
+});
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  tx = e.clientX - sx; ty = e.clientY - sy; apply();
+});
+window.addEventListener('mouseup', () => { dragging = false; wrap.classList.remove('dragging'); });
+wrap.addEventListener('dblclick', resetZoom);
+
+/* 入场序列（已预置 in，保留类名以便接入真实滚动触发） */
+requestAnimationFrame(() => document.querySelectorAll('.rv').forEach(el => el.classList.add('in')));
+</script>
+</body>
+</html>

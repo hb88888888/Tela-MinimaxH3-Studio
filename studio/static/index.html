@@ -132,6 +132,12 @@
   .serve-tip::after { content:''; position:absolute; top:-11px; left:0; right:0; height:11px; background:transparent; }
   .serve-tip::before { content:''; position:absolute; top:-5px; left:22px; width:8px; height:8px; background:var(--card); border-left:1px solid var(--border); border-top:1px solid var(--border); transform:rotate(45deg); }
   .serve-tip b { display:block; font-size:13px; font-weight:600; margin-bottom:4px; color:var(--text); }
+  /* 通用字段说明叹号：视觉与顶栏「引擎待命」叹号一致 */
+  .hint-wrap { position:relative; display:inline-flex; align-items:center; vertical-align:middle; }
+  .hint-wrap .serve-info { margin-left:5px; }
+  .hint-tip { display:none; position:absolute; top:calc(100% + 8px); left:0; width:300px; z-index:80; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:10px; box-shadow:0 12px 36px rgba(0,0,0,.22); padding:10px 12px; font-size:12px; line-height:1.75; font-weight:400; white-space:normal; }
+  .hint-wrap.show-tip .hint-tip { display:block; }
+  .hint-tip b { display:block; font-size:12.5px; font-weight:600; margin-bottom:4px; color:var(--text); }
   .serve-tip .serve-tip-meta { margin-top:8px; padding-top:8px; border-top:1px solid var(--border); color:var(--muted); font-size:11px; }
 
   /* 顶栏 MCP 状态：单胶囊按状态变色，圆点带呼吸光圈 */
@@ -535,22 +541,33 @@
   .field-sm { margin-bottom: 10px; }
   .label-sm { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; display: block; }
 
-  /* Pill Selectors */
+  /* Pill Selectors：分段切换器（未选中描边卡片、选中主色实心，明确可点击切换） */
   .seg-row {
     display: flex; gap: 6px; flex-wrap: wrap;
-    background: var(--subtle);
-    padding: 4px; border-radius: 10px;
-    border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(15,23,42,.045), rgba(15,23,42,.015));
+    padding: 5px; border-radius: 12px;
+    border: 1px solid var(--border-hover);
+    box-shadow: inset 0 1px 3px rgba(15,23,42,.06);
   }
   .seg-item {
-    flex: 1 0 calc(25% - 6px); min-width: 92px; border: none; background: transparent;
-    padding: 7px 8px; border-radius: 7px;
-    font-size: 12.5px; font-weight: 600; color: var(--muted);
-    cursor: pointer; text-align: center; transition: all 0.12s;
+    flex: 1 0 calc(25% - 6px); min-width: 92px;
+    border: 1px solid var(--border); background: var(--card);
+    padding: 9px 10px; border-radius: 9px;
+    font-size: 13px; font-weight: 700; color: var(--muted);
+    cursor: pointer; text-align: center;
+    box-shadow: 0 1px 2px rgba(15,23,42,.05);
+    transition: background .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease;
   }
+  .seg-item:hover {
+    color: var(--primary); border-color: var(--primary); background: var(--primary-soft);
+    transform: translateY(-1px); box-shadow: 0 3px 9px rgba(79,70,229,.18);
+  }
+  .seg-item:active { transform: translateY(0); }
   .seg-item.active {
-    background: var(--card); color: var(--primary);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    background: linear-gradient(135deg, var(--primary), #6d5dfc); color: #fff;
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(79,70,229,.30), inset 0 1px 0 rgba(255,255,255,.22);
+    transform: translateY(-1px);
   }
 
   /* 画幅比例方块选择（等大方块 + 内部按比例虚线框） */
@@ -753,6 +770,8 @@
   .wf-card-title { font-size: 12.5px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .wf-card-desc { font-size: 11px; color: var(--muted); margin: 3px 0 6px; }
   .wf-tag { display: inline-block; background: var(--subtle); border-radius: 6px; padding: 2px 5px; font-size: 10.5px; color: var(--muted); margin: 1px 3px 1px 0; word-break: break-all; max-width: 100%; }
+  /* 方案列表标题里的 MCP 名称与方案名保留明显间距 */
+  .wf-lib-item-title .wf-tag { margin-left: 16px; }
   .wf-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
   .wf-row > span:first-child { color: var(--muted); white-space: nowrap; }
   .wf-row input, .wf-row select { width: 62%; }
@@ -779,6 +798,15 @@
   .wf-panel-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 800; }
   .wf-list { display: flex; flex-direction: column; gap: 8px; }
   .wf-panel-editor { margin-top: 10px; }
+  /* 自定义方案：新建按钮与条目操作按钮强化可见性 */
+  .wf-new-btn { padding: 8px 18px; font-size: 13px; font-weight: 700; border-radius: 9px; box-shadow: 0 3px 10px rgba(79,70,229,.28); }
+  .wf-act { font-weight: 700; white-space: nowrap; }
+  .wf-act-view { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+  .wf-act-edit { background: var(--green); border-color: var(--green); color: #fff; }
+  .wf-act-del { background: var(--red-soft); border-color: var(--red); color: var(--red); }
+  .wf-act-view:hover { background: var(--primary-soft); }
+  .wf-act-edit:hover { background: var(--green); color: #fff; }
+  .wf-act-del:hover { background: var(--red-soft); }
   /* 方案库条目：科技感卡片（渐变面 + 顶部高光线 + 悬停发光），编辑态整体高亮 */
   .wf-lib-item {
     position: relative; border: 1px solid var(--border); border-radius: 10px;
@@ -795,6 +823,10 @@
   .wf-lib-item-hd { display: flex; align-items: center; gap: 8px; }
   .wf-lib-item-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
   .wf-lib-item-title .wf-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 7px var(--primary); flex-shrink: 0; }
+  /* 自定义方案卡片：字段名 + 值 两列，避免裸值看不懂 */
+  .wf-kv { display: grid; grid-template-columns: 62px minmax(0,1fr); gap: 4px 10px; margin: 8px 0 0 9px; font-size: 11.5px; line-height: 1.6; }
+  .wf-kv-name { color: var(--muted); white-space: nowrap; }
+  .wf-kv-val { color: var(--text); word-break: break-all; font-family: var(--font-mono); font-size: 11px; }
   .wf-item-editor:empty { display: none; }
   .wf-editor {
     border: 1px solid var(--border); border-top: 1px dashed var(--border-hover);
@@ -1582,6 +1614,11 @@
   .v2-image .v2-model-ico img { width:100%; height:100%; object-fit:cover; display:block; }
   .v2-image .v2-model-name { display:block; font-size:12.5px; font-weight:500; }
   .v2-image .v2-model-sub { display:block; color:var(--v2-muted); font-size:10.5px; margin-top:1px; }
+  /* 自定义方案下拉：副标题已移除，主标题自适应放大 */
+  #v2ModelPop .v2-model-row, #ve2ModelPop .v2-model-row, #vd2ModelPop .v2-model-row { min-height:50px; }
+  #v2ModelPop .v2-model-name, #ve2ModelPop .v2-model-name, #vd2ModelPop .v2-model-name {
+    display:block; font-size:14px; font-weight:600; line-height:1.45; white-space:normal; word-break:break-word;
+  }
   .v2-image .v2-set-pop { width:400px; max-width:calc(100vw - 48px); max-height:70vh; overflow-y:auto; }
   .v2-image .v2-group { margin-bottom:14px; }
   .v2-image .v2-group h4 { margin:0 0 8px; font-size:12px; font-weight:600; }
@@ -2038,7 +2075,7 @@
             </div>
             <div class="row-3 field-sm">
               <div>
-                <span class="label-sm">采样步数 (0=自动)</span>
+                <span class="label-sm">采样步数 (0=自动)<span class="hint-wrap"><span class="serve-info" tabindex="0" role="button" aria-label="采样步数说明" onmouseenter="this.parentNode.classList.add('show-tip')" onmouseleave="this.parentNode.classList.remove('show-tip')" onfocus="this.parentNode.classList.add('show-tip')" onblur="this.parentNode.classList.remove('show-tip')">!</span><span class="hint-tip"><b>采样步数</b>步数填 0 时，引擎会按当前模型和采样器自动选择推荐步数，无需手动设置。需要精细控制时可填 1～50 的具体数值。</span></span></span>
                 <input type="number" id="swap-steps" value="0" min="0" max="50" />
               </div>
               <div>
@@ -2278,7 +2315,7 @@
               </div>
             </div>
             <div class="row-3">
-              <div><span class="label-sm">采样步数 (0=自动)</span><input type="number" id="img-steps" value="0" min="0" max="50" /></div>
+              <div><span class="label-sm">采样步数 (0=自动)<span class="hint-wrap"><span class="serve-info" tabindex="0" role="button" aria-label="采样步数说明" onmouseenter="this.parentNode.classList.add('show-tip')" onmouseleave="this.parentNode.classList.remove('show-tip')" onfocus="this.parentNode.classList.add('show-tip')" onblur="this.parentNode.classList.remove('show-tip')">!</span><span class="hint-tip"><b>采样步数</b>步数填 0 时，引擎会按当前模型和采样器自动选择推荐步数，无需手动设置。需要精细控制时可填 1～50 的具体数值。</span></span></span><input type="number" id="img-steps" value="0" min="0" max="50" /></div>
               <div><span class="label-sm">随机种子 (-1随机)</span><input type="number" id="img-seed" value="-1" /></div>
               <div><span class="label-sm">附加CLI参数</span><input type="text" id="img-extra-args" placeholder="可选" /></div>
             </div>
@@ -3018,7 +3055,7 @@
     <div class="settings-body">
       <nav class="settings-nav">
         <div class="settings-nav-item active" data-tab="common" onclick="setSettingsTab('common')"><span class="nav-ico">🎛️</span><span>常用</span></div>
-        <div class="settings-nav-item" data-tab="workflows" onclick="setSettingsTab('workflows')"><span class="nav-ico">🧩</span><span>方案库</span></div>
+        <div class="settings-nav-item" data-tab="workflows" onclick="setSettingsTab('workflows')"><span class="nav-ico">🧩</span><span>自定义方案</span></div>
         <div class="settings-nav-item" data-tab="models" onclick="setSettingsTab('models')"><span class="nav-ico">📁</span><span>模型路径</span></div>
         <div class="settings-nav-item" data-tab="ai" onclick="setSettingsTab('ai')"><span class="nav-ico">🤖</span><span>AI 识别</span></div>
         <div class="settings-nav-item" data-tab="mcp" onclick="setSettingsTab('mcp')"><span class="nav-ico">🔌</span><span>MCP 配置</span></div>
@@ -3103,7 +3140,7 @@
 
     <div class="set-page" id="set-page-workflows">
       <div class="settings-section">
-        <div class="settings-section-hd">方案库</div>
+        <div class="settings-section-hd">自定义方案</div>
         <div class="wf-lib-toolbar">
           <div id="wf-type-tabs" class="wf-type-tabs"></div>
           <div class="wf-lib-meta">
@@ -3121,7 +3158,7 @@
             <div id="wz-loras"></div>
             <div id="wz-add-lora-row" style="margin:6px 0;"><button type="button" class="btn btn-sm" onclick="wzAddLora()">+ 添加 LoRA</button></div>
             <div class="wf-row" id="wz-seconds-row"><span>时长</span><input type="number" id="wz-seconds" value="5" /></div>
-            <div class="wf-row"><span>步数</span><input type="number" id="wz-steps" min="1" step="1" placeholder="输入数字，如 6" oninput="wzNumericGuard(this)" /></div>
+            <div class="wf-row"><span>步数<span class="hint-wrap"><span class="serve-info" tabindex="0" role="button" aria-label="采样步数说明" onmouseenter="this.parentNode.classList.add('show-tip')" onmouseleave="this.parentNode.classList.remove('show-tip')" onfocus="this.parentNode.classList.add('show-tip')" onblur="this.parentNode.classList.remove('show-tip')">!</span><span class="hint-tip"><b>采样步数</b>步数填 0 时，引擎会按当前模型和采样器自动选择推荐步数，无需手动设置。需要精细控制时可填 1～50 的具体数值。</span></span></span><input type="number" id="wz-steps" min="0" step="1" placeholder="步数填 0 时，引擎会按当前模型和采样器自动选择推荐步数。" oninput="wzNumericGuard(this)" /></div>
             <div class="wf-row"><span>采样器</span><select id="wz-sampler"><option value="auto">自动（推荐）</option><option value="lcm">lcm</option><option value="euler">euler</option><option value="piflow">piflow</option><option value="res_multistep">res_multistep（ComfyUI 蒸馏 LoRA）</option><option value="er_sde">er_sde</option><option value="euler_ancestral">euler_ancestral</option><option value="dpmpp_2m">dpmpp_2m</option><option value="dpmpp_2m_sde">dpmpp_2m_sde</option><option value="dpmpp_3m_sde">dpmpp_3m_sde</option></select></div>
             <div class="wf-row"><span>VAE</span><select id="wz-image-vae"><option value="auto">自动</option></select></div>
             <div id="wz-msg" class="wf-note" style="margin-top:10px;"></div>
@@ -3135,7 +3172,7 @@
         <div class="settings-section-hd">原有工作流管理（旧版配置，保留兼容）</div>
       <details class="adv-box" style="margin-top:0;">
         <div style="font-size:11.5px;color:var(--muted);line-height:1.6;margin:8px 0 10px;">
-          旧版 JSON 编辑入口保留在这里，避免影响已有数据。新方案请用「方案库」页签。
+          旧版 JSON 编辑入口保留在这里，避免影响已有数据。新方案请用「自定义方案」页签。
         </div>
         <div id="wf-manage-list" style="display:flex;flex-direction:column;gap:8px;"></div>
         <div style="display:flex;gap:8px;margin-top:10px;">
@@ -3273,22 +3310,10 @@
         <div class="settings-section-hd">版本信息</div>
         <div class="dev-ver-row">
           <div>
-            <div class="dev-ver-num">当前版本 <code>v1.0</code></div>
+            <div class="dev-ver-num">当前版本 <code id="devClientVer">v1.4.0</code></div>
             <div class="dev-ver-hint" id="devVerHint">版本更新请到「⬆️ 版本更新」栏目查看</div>
           </div>
           <button class="btn" id="devCheckBtn" onclick="setSettingsTab('update')">前往版本更新</button>
-        </div>
-      </div>
-
-      <div class="settings-section">
-        <div class="settings-section-hd">开发人员</div>
-        <div class="dev-person-row">
-          <div class="dev-person-name">韩二水 <span>@hb88888888</span></div>
-          <a class="dev-repo-link" href="https://github.com/hb88888888/Tela-MinimaxH3-Studio" target="_blank" rel="noopener">github.com/hb88888888/Tela-MinimaxH3-Studio</a>
-        </div>
-        <div class="dev-person-row">
-          <div class="dev-person-name">Shawll <span>@panxxpan</span></div>
-          <a class="dev-repo-link" href="https://github.com/panxxpan/Tela-H3-Studio" target="_blank" rel="noopener">github.com/panxxpan/Tela-H3-Studio</a>
         </div>
       </div>
 
@@ -3299,6 +3324,14 @@
           <span style="font-size:15px;">🐞</span>
           <a href="https://github.com/hb88888888/Tela-MinimaxH3-Studio/issues" target="_blank" rel="noopener">github.com/hb88888888/Tela-MinimaxH3-Studio/issues</a>
           <button class="btn" onclick="window.open('https://github.com/hb88888888/Tela-MinimaxH3-Studio/issues','_blank')">去提交</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-hd">开发人员和仓库</div>
+        <div class="dev-person-row">
+          <div class="dev-person-name">韩二水 <span>@hb88888888</span></div>
+          <a class="dev-repo-link" href="https://github.com/hb88888888/Tela-MinimaxH3-Studio" target="_blank" rel="noopener">github.com/hb88888888/Tela-MinimaxH3-Studio</a>
         </div>
       </div>
     </div>
@@ -7555,7 +7588,7 @@ function wfTypeLabel(key) {
   const t = WF_TYPES.find(x => x.key === key);
   return t ? (t.ico + ' ' + t.label) : key;
 }
-let WF_ACTIVE_TYPE = 'multiref';
+let WF_ACTIVE_TYPE = 'image';
 function wfSetActiveType(key) {
   const t = WF_TYPES.find(x => x.key === key) || WF_TYPES[0];
   WF_ACTIVE_TYPE = t.key;
@@ -7800,14 +7833,19 @@ function wfRenderLibrary() {
     return `<div class="wf-lib-item" data-wf="${esc(n)}">
       <div class="wf-lib-item-hd">
         <div style="flex:1;min-width:0;">
-          <div class="wf-lib-item-title"><span class="wf-dot"></span>${esc(w.label || n)} <span class="wf-tag">${esc(n)}</span></div>
+          <div class="wf-lib-item-title"><span class="wf-dot"></span>${esc(w.label || n)} <span class="wf-tag">MCP名称 : ${esc(n)}</span></div>
         </div>
-        <button type="button" class="btn btn-sm" onclick="wzView('${esc(n)}')">查看</button>
-        <button type="button" class="btn btn-sm" onclick="wzOpen('${esc(n)}')">编辑</button>
-        <button type="button" class="btn btn-sm" onclick="wfDelete('${esc(n)}')">删除</button>
+        <button type="button" class="btn btn-sm wf-act wf-act-view" onclick="wzView('${esc(n)}')">👁 查看</button>
+        <button type="button" class="btn btn-sm wf-act wf-act-edit" onclick="wzOpen('${esc(n)}')">✎ 编辑</button>
+        <button type="button" class="btn btn-sm wf-act wf-act-del" onclick="wfDelete('${esc(n)}')">🗑 删除</button>
       </div>
-      <div class="wf-note">${esc(w.checkpoint || 'auto')} · ${loraNames.length ? loraNames.map(esc).join(' · ') : '无 LoRA'}</div>
-      <div class="wf-note">时长 ${d.seconds != null ? esc(d.seconds) : '自动'} · 步数 ${d.steps != null ? esc(d.steps) : '自动'} · 采样 ${esc(e.sampler || '自动')}</div>
+      <div class="wf-kv">
+        <span class="wf-kv-name">主模型</span><span class="wf-kv-val">${esc(w.checkpoint || 'auto')}</span>
+        <span class="wf-kv-name">LoRA</span><span class="wf-kv-val">${loraNames.length ? loraNames.map(esc).join(' · ') : '无 LoRA'}</span>
+        <span class="wf-kv-name">时长</span><span class="wf-kv-val">${d.seconds != null ? esc(d.seconds) : '自动'}</span>
+        <span class="wf-kv-name">步数</span><span class="wf-kv-val">${d.steps != null ? esc(d.steps) : '自动'}</span>
+        <span class="wf-kv-name">采样器</span><span class="wf-kv-val">${esc(e.sampler || '自动')}</span>
+      </div>
     </div>`;
   };
   box.innerHTML = WF_TYPES.map(t => {
@@ -7816,7 +7854,7 @@ function wfRenderLibrary() {
       <div class="wf-panel-hd">
         <span>${t.ico} ${esc(t.label)}</span>
         <span class="wf-tag">${list.length}</span>
-        <button type="button" class="btn btn-sm" style="margin-left:auto;" onclick="wzOpen('', '${t.key}')">+ 新建</button>
+        <button type="button" class="btn btn-primary wf-new-btn" style="margin-left:auto;" onclick="wzOpen('', '${t.key}')">＋ 新建方案</button>
       </div>
       ${list.length ? `<div class="wf-list">${list.map(cardHtml).join('')}</div>` : '<p class="wf-note" style="margin:4px 0;">该类型暂无方案。</p>'}
       <div class="wf-panel-editor" data-wf-editor-slot="${t.key}"></div>
@@ -7867,7 +7905,7 @@ function setSettingsTab(tab) {
   // 「版本更新」仅在用户点击「检查更新」时触发，进入 tab 不自动请求外网
   // 「MCP 配置」仅读取本地服务状态与开机自启开关（无外网请求）
   if (tab === 'mcp' && typeof mcpCfgRefresh === 'function') mcpCfgRefresh();
-  if (tab === 'update' && typeof verLoadLocalVersions === 'function') verLoadLocalVersions();
+  if ((tab === 'update' || tab === 'dev') && typeof verLoadLocalVersions === 'function') verLoadLocalVersions();
 }
 
 async function devCheckUpdate(force) {
@@ -7904,13 +7942,16 @@ async function verLoadLocalVersions() {
     if (el) el.textContent = v ? 'v' + String(v).replace(/^v/, '') : '未知';
   };
   set('verClientCur', '读取中…');
+  set('devClientVer', '读取中…');
   set('verTelaCur', '读取中…');
   try {
     const d = await api('/api/local-versions');
     set('verClientCur', d && d.client);
+    set('devClientVer', d && d.client);
     set('verTelaCur', d && d.tela);
   } catch (e) {
     set('verClientCur', '未知');
+    set('devClientVer', '未知');
     set('verTelaCur', '未知');
   }
 }
@@ -8309,13 +8350,11 @@ function initImageGenV2() {
     const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) === 'image');
     const current = schemeSel ? schemeSel.value : '';
     let html = '<div class="v2-model-row' + (!current ? ' sel' : '') + '" data-v="">'
-      + '<span class="v2-model-ico">🤖</span><span><span class="v2-model-name">自动推荐方案（默认）</span>'
-      + '<span class="v2-model-sub">由引擎按画面自动选择，无需指定</span></span></div>';
+      + '<span class="v2-model-ico">🤖</span><span><span class="v2-model-name">自动推荐方案（默认）</span></span></div>';
     names.forEach(n => {
       const w = wfs[n];
       html += '<div class="v2-model-row' + (current === n ? ' sel' : '') + '" data-v="' + esc(n) + '">'
-        + schemeIconHtml(w) + '<span><span class="v2-model-name">' + esc(w.label || n) + '</span>'
-        + '<span class="v2-model-sub">方案库 · 生图</span></span></div>';
+        + schemeIconHtml(w) + '<span><span class="v2-model-name">' + esc(w.label || n) + '</span></span></div>';
     });
     schemePop.innerHTML = html;
     schemePop.querySelectorAll('.v2-model-row').forEach(row => {
@@ -8598,12 +8637,12 @@ function initImageEditV2() {
     const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) === 'image');
     const current = schemeSel ? schemeSel.value : '';
     let html = '<div class="v2-model-row' + (!current ? ' sel' : '') + '" data-v=""><span class="v2-model-ico">🤖</span>'
-      + '<span><span class="v2-model-name">自动推荐方案（默认）</span><span class="v2-model-sub">由引擎按画面自动选择</span></span></div>';
+      + '<span><span class="v2-model-name">自动推荐方案（默认）</span></span></div>';
     names.forEach(n => {
       const w = wfs[n];
       html += '<div class="v2-model-row' + (current === n ? ' sel' : '') + '" data-v="' + esc(n) + '">'
         + '<span class="v2-model-ico">' + icoInner(w) + '</span><span><span class="v2-model-name">' + esc(w.label || n)
-        + '</span><span class="v2-model-sub">方案库 · 生图</span></span></div>';
+        + '</span></span></div>';
     });
     schemePop.innerHTML = html;
     schemePop.querySelectorAll('.v2-model-row').forEach(row => {
@@ -8824,12 +8863,12 @@ function initVideoGenV2() {
     const names = Object.keys(wfs).filter(n => wfBizType(wfs[n]) !== 'image');
     const current = schemeSel ? schemeSel.value : '';
     let html = '<div class="v2-model-row' + (!current ? ' sel' : '') + '" data-v=""><span class="v2-model-ico">🤖</span>'
-      + '<span><span class="v2-model-name">自动推荐方案（默认）</span><span class="v2-model-sub">由引擎按当前玩法自动选择</span></span></div>';
+      + '<span><span class="v2-model-name">自动推荐方案（默认）</span></span></div>';
     names.forEach(n => {
       const w = wfs[n];
       html += '<div class="v2-model-row' + (current === n ? ' sel' : '') + '" data-v="' + esc(n) + '">'
         + '<span class="v2-model-ico">' + icoInner(w) + '</span><span><span class="v2-model-name">' + esc(w.label || n)
-        + '</span><span class="v2-model-sub">方案库 · 视频</span></span></div>';
+        + '</span></span></div>';
     });
     schemePop.innerHTML = html;
     schemePop.querySelectorAll('.v2-model-row').forEach(row => row.addEventListener('click', () => {

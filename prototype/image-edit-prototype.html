@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>图像编辑模块原型 · Tela 创作中台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+/* ==========================================================================
+   设计令牌：延续文生图 v2 的工业实用暗色工具台（单一青蓝强调色）
+   ========================================================================== */
+:root {
+  --bg: #0b0e0f;
+  --surface: #141819;
+  --surface-2: #1a1f20;
+  --surface-3: #232a2b;
+  --surface-4: #2d3637;
+  --line: rgba(233, 238, 238, .10);
+  --line-soft: rgba(233, 238, 238, .06);
+  --text: #e9eeee;
+  --muted: #96a1a1;
+  --faint: #687474;
+  --accent: #46d9c4;
+  --accent-soft: rgba(70, 217, 196, .13);
+  --amber: #e0a54a;
+  --danger: #ef7462;
+  --radius: 10px;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+  --sans: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --dur: 260ms;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background:
+    radial-gradient(760px 420px at 18% -8%, rgba(70, 217, 196, .08), transparent 62%),
+    radial-gradient(620px 380px at 92% 4%, rgba(94, 120, 230, .07), transparent 58%),
+    var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: .04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { display: none !important; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- 画布与面板 ---------- */
+.canvas { width: min(760px, calc(100vw - 40px)); margin: 34px auto 60px; }
+.crumb { display: flex; align-items: center; gap: 10px; margin: 0 0 14px 2px; color: var(--faint); font: 11px var(--mono); letter-spacing: .06em; }
+.crumb .bar { width: 22px; height: 1px; background: var(--accent); }
+.crumb strong { color: var(--accent); font-weight: 500; }
+
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tab {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
+  color: var(--muted); font-size: 12px;
+}
+.tab .badge { font: 9px var(--mono); color: #fff; background: #ff7a45; border-radius: 8px; padding: 1px 5px; }
+.tab.active { color: var(--text); border-color: var(--surface-4); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab[aria-disabled="true"] { cursor: default; opacity: .62; }
+
+.panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 20px 20px 16px; box-shadow: 0 24px 64px rgba(0, 0, 0, .36);
+}
+.block { margin-bottom: 18px; }
+.block-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.step {
+  width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); font: 500 10px var(--mono);
+}
+.block-head b { font-size: 12.5px; font-weight: 600; }
+.block-head .meta { margin-left: auto; color: var(--faint); font: 10.5px var(--mono); }
+
+/* ---------- 素材托盘：竖线左侧原图，右侧参考图 ---------- */
+.trays { display: grid; grid-template-columns: 1fr 1px 1.32fr; gap: 14px; }
+.tray-divider { background: var(--line); margin: 2px 0; }
+.tray-label { display: flex; align-items: baseline; gap: 7px; margin-bottom: 7px; font-size: 11px; color: var(--muted); }
+.tray-label em { font-style: normal; font: 10px var(--mono); color: var(--faint); }
+.tray-label .must { color: var(--danger); }
+.tray-label .limit { color: var(--amber); }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px; min-height: 68px; align-items: flex-start; }
+.thumb {
+  position: relative; width: 66px; height: 66px; border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--surface-3); padding: 0;
+  transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .num {
+  position: absolute; left: 0; bottom: 0; padding: 1px 5px;
+  background: rgba(8, 10, 10, .78); color: #fff; font: 10px var(--mono);
+}
+.thumb:hover { transform: translateY(-3px); border-color: var(--accent); }
+.thumb-add {
+  width: 66px; height: 66px; border: 1px dashed var(--surface-4); border-radius: 8px;
+  color: var(--faint); background: transparent; font-size: 19px; line-height: 1;
+  transition: color var(--dur), border-color var(--dur);
+}
+.thumb-add:hover { color: var(--accent); border-color: var(--accent); }
+.tray-tip { margin-top: 7px; color: var(--faint); font-size: 10.5px; }
+.tray-tip b { color: var(--muted); font-weight: 500; }
+
+/* ---------- 提示词：素材标签 + @ 提及 ---------- */
+.prompt-wrap { position: relative; }
+.prompt {
+  min-height: 132px; max-height: 220px; overflow-y: auto; padding: 12px 14px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+  font-size: 12.5px; line-height: 1.85; outline: none; transition: border-color var(--dur);
+}
+.prompt:focus { border-color: var(--accent); }
+.prompt:empty::before { content: attr(data-placeholder); color: var(--faint); }
+.ptok {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px; margin: 0 2px;
+  border: 1px solid rgba(70, 217, 196, .32); border-radius: 5px;
+  background: var(--accent-soft); color: var(--accent); font: 11px var(--mono);
+  user-select: none; vertical-align: baseline;
+}
+.mention-pop {
+  position: absolute; z-index: 6; width: 214px; padding: 6px;
+  background: var(--surface-3); border: 1px solid var(--surface-4); border-radius: 9px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .44);
+}
+.mention-item { display: flex; align-items: center; gap: 8px; padding: 5px; border-radius: 6px; cursor: pointer; }
+.mention-item:hover, .mention-item.active { background: var(--surface-4); }
+.mention-item img { width: 30px; height: 30px; border-radius: 5px; object-fit: cover; }
+.mention-item .m-tag { font: 11px var(--mono); color: var(--accent); }
+.mention-item .m-name { margin-left: auto; color: var(--faint); font-size: 10px; }
+.mention-empty { padding: 9px; color: var(--faint); font-size: 11px; }
+
+/* ---------- 模板条 + 底部胶囊工具栏 ---------- */
+.tpl-bar { display: flex; align-items: center; margin-top: 11px; padding: 0 2px; }
+.anchor { position: relative; display: inline-flex; }
+.mini {
+  height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface-2); color: var(--muted); font-size: 11px;
+}
+.mini:hover { color: var(--text); border-color: var(--surface-4); }
+.pop {
+  display: none; position: absolute; z-index: 8; bottom: calc(100% + 10px);
+  padding: 12px; background: var(--surface-2); border: 1px solid var(--surface-4);
+  border-radius: 10px; box-shadow: 0 18px 48px rgba(0, 0, 0, .5);
+}
+.pop.open { display: block; animation: rise var(--dur) var(--ease) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tpl-pop { left: 0; width: 322px; }
+.pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+.pop-head b { font-size: 12px; font-weight: 600; }
+.pop-head span { color: var(--faint); font: 10px var(--mono); }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip {
+  padding: 6px 10px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface-3); color: var(--muted); font-size: 11px;
+}
+.chip:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+.toolbar {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  margin-top: 16px; padding: 13px 2px 0; border-top: 1px solid var(--line-soft);
+}
+.tool, .icon-tool {
+  height: 36px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface-2); color: var(--muted);
+}
+.tool { display: inline-flex; align-items: center; gap: 8px; padding: 0 11px; font-size: 11.5px; white-space: nowrap; }
+.tool:hover, .icon-tool:hover { border-color: var(--surface-4); background: var(--surface-3); color: var(--text); }
+#schemeTool { width: 150px; overflow: hidden; }
+#schemeTool .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.robot { width: 17px; height: 17px; flex: 0 0 17px; }
+.icon-tool { width: 36px; display: grid; place-items: center; }
+.icon-tool svg { width: 17px; height: 17px; }
+.primary {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px;
+  margin-left: auto; border: 1px solid var(--accent); border-radius: 9px;
+  background: var(--accent); color: #071210; font-size: 12px; font-weight: 700;
+}
+.primary:hover { filter: brightness(1.08); }
+.primary svg { width: 14px; height: 14px; fill: currentColor; }
+
+/* ---------- 三个弹层 ---------- */
+.scheme-pop { left: 0; width: 300px; }
+.set-pop { left: 0; width: 386px; max-height: 68vh; overflow-y: auto; }
+.adv-pop { left: 0; width: 268px; }
+.queue-pop { left: 0; width: 356px; }
+.row-item {
+  display: flex; align-items: center; gap: 9px; padding: 8px; border-radius: 7px; cursor: pointer;
+}
+.row-item:hover { background: var(--surface-3); }
+.row-item.sel { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--surface-4); }
+.row-ico { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; background: var(--surface-4); font: 11px var(--mono); color: var(--accent); }
+.row-name { font-size: 11.5px; }
+.row-sub { display: block; color: var(--faint); font: 10px var(--mono); }
+.tag-auto { margin-left: auto; color: var(--accent); font: 9px var(--mono); background: var(--accent-soft); border-radius: 4px; padding: 1px 5px; }
+.group { margin-bottom: 13px; }
+.group:last-child { margin-bottom: 0; }
+.group h4 { margin: 0 0 7px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.cells.three { grid-template-columns: repeat(3, 1fr); }
+.cell {
+  min-height: 44px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface-3); color: var(--muted); font-size: 10.5px;
+}
+.cell:hover { border-color: var(--accent); color: var(--text); }
+.cell.sel { border: 2px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.cell svg { display: block; margin: 0 auto 3px; width: 15px; height: 15px; opacity: .75; }
+.seg-row { display: flex; gap: 7px; }
+.seg { flex: 1; height: 36px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-3); color: var(--muted); font-size: 11px; }
+.seg.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.seed-input { width: 100%; height: 36px; margin-top: 9px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: 12px var(--mono); }
+.q-head { display: flex; align-items: center; gap: 8px; padding: 1px 3px 9px; border-bottom: 1px solid var(--line); margin-bottom: 7px; }
+.q-head b { font-size: 12px; }
+.q-head span { color: var(--accent); font: 10px var(--mono); }
+.q-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line-soft); font-size: 11px; }
+.q-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.q-dot.wait { background: #8d86e8; }
+.q-state { margin-left: auto; color: var(--muted); font: 10px var(--mono); }
+
+.note {
+  margin: 12px 2px 0; padding: 9px 11px; border-left: 2px solid var(--amber);
+  background: rgba(224, 165, 74, .07); color: var(--muted); font-size: 11px;
+}
+.note b { color: var(--amber); font-weight: 600; }
+.toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 20; transform: translate(-50%, 16px);
+  padding: 9px 16px; border-radius: 8px; background: var(--surface-4); color: var(--text);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .45); font-size: 11.5px; opacity: 0;
+  transition: opacity var(--dur), transform var(--dur);
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+.reveal { opacity: 0; transform: translateY(14px); }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal.in { opacity: 1; transform: none; transition: opacity 420ms var(--ease), transform 420ms var(--ease); }
+  .reveal:nth-of-type(1) { transition-delay: 60ms; }
+  .reveal:nth-of-type(2) { transition-delay: 140ms; }
+  .reveal:nth-of-type(3) { transition-delay: 220ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+  .pop.open { animation: none; }
+}
+@media (max-width: 560px) {
+  .panel { padding: 15px; }
+  .trays { grid-template-columns: 1fr; }
+  .tray-divider { height: 1px; margin: 4px 0; }
+  .toolbar { flex-wrap: wrap; }
+  .primary { width: 100%; margin-left: 0; }
+  .set-pop, .scheme-pop { max-width: calc(100vw - 56px); }
+}
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="crumb"><span>STUDIO / IMAGE</span><span class="bar"></span><strong>IMAGE EDIT</strong></div>
+
+  <div class="tabs" role="tablist" aria-label="生图模式">
+    <button type="button" class="tab" role="tab" aria-disabled="true" aria-selected="false">文生图</button>
+    <button type="button" class="tab active" role="tab" aria-selected="true">图像编辑 <span class="badge">NEW</span></button>
+  </div>
+
+  <main class="panel" aria-label="图像编辑工作区">
+    <!-- 1. 上传素材：竖线左侧原图（图片1），右侧参考图（图片2–9） -->
+    <section class="block reveal" aria-labelledby="assetHead">
+      <div class="block-head">
+        <span class="step">01</span><b id="assetHead">上传素材</b>
+        <span class="meta">原图 + 参考图 · 最多 9 张</span>
+      </div>
+      <div class="trays">
+        <div class="tray">
+          <div class="tray-label">原图（要编辑的图片）<span class="must">必填 1 张</span></div>
+          <div class="thumbs" id="mainTray"></div>
+          <div class="tray-tip">固定为<b>「图片1」</b>，点击缩略图可插入提示词</div>
+        </div>
+        <div class="tray-divider" aria-hidden="true"></div>
+        <div class="tray">
+          <div class="tray-label">参考图（人物 / 服装 / 场景）<span class="limit">图片2–9</span></div>
+          <div class="thumbs" id="refTray"></div>
+          <div class="tray-tip">点击缩略图插入标签；也可在提示词中输入 <b>@</b> 引用</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 提示词：素材标签以高亮 token 显示，@ 唤起素材列表 -->
+    <section class="block reveal" aria-labelledby="promptHead">
+      <div class="block-head">
+        <span class="step">02</span><b id="promptHead">描述你想怎么改</b>
+        <span class="meta">保留什么 / 改什么</span>
+      </div>
+      <div class="prompt-wrap" id="promptWrap">
+        <div id="editPrompt" class="prompt" contenteditable="true" spellcheck="false"
+             role="textbox" aria-multiline="true"
+             data-placeholder="用自然语言说清改什么、保留什么；输入 @ 引用素材，或点击上方图片插入标签"></div>
+        <div id="mentionPop" class="mention-pop hidden" role="listbox" aria-label="素材引用列表"></div>
+      </div>
+      <div class="tpl-bar">
+        <span class="anchor">
+          <button type="button" class="mini" id="tplBtn">套用编辑模板</button>
+          <div class="pop tpl-pop" id="tplPop" role="dialog" aria-label="常用编辑指令">
+            <div class="pop-head"><b>套用编辑模板</b><span>常用指令</span></div>
+            <div class="chips" id="tplChips"></div>
+          </div>
+        </span>
+      </div>
+    </section>
+
+    <!-- 3. 底部常驻胶囊工具栏：与文生图 v2 完全同构 -->
+    <section class="reveal" aria-label="生成参数与操作">
+      <div class="toolbar" id="toolbar">
+        <button type="button" class="tool" id="schemeTool" aria-label="选择方案">
+          <svg class="robot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 4h6M8 13h.01M16 13h.01M9 16h6"/></svg>
+          <span class="label" id="schemeLabel">自动推荐方案</span>
+        </button>
+        <button type="button" class="tool" id="setTool" aria-label="画面参数">
+          <span class="mono" id="ratioLabel">跟随原图</span>
+          <span class="mono" id="qualityLabel">2K (4MP)</span>
+          <span class="mono" id="countLabel">1张</span>
+        </button>
+        <button type="button" class="icon-tool" id="advTool" title="高级微调" aria-label="高级微调">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+        </button>
+        <button type="button" class="icon-tool" id="queueTool" title="任务队列" aria-label="任务队列">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+        </button>
+        <button type="button" class="primary" id="genBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2 5 13.2h5.2L9.8 22 19 10.4h-5.3L13.4 2Z"/></svg><span>生成</span>
+        </button>
+
+        <!-- 方案库 -->
+        <div class="pop scheme-pop" id="schemePop" role="menu">
+          <div class="pop-head"><b>方案库</b><span>文生图 / 图像编辑共用</span></div>
+          <div id="schemeList"></div>
+        </div>
+
+        <!-- 比例 / 画质 / 数量 -->
+        <div class="pop set-pop" id="setPop" role="dialog" aria-label="画面参数">
+          <div class="group">
+            <h4>比例</h4>
+            <div class="cells" id="ratioCells">
+              <button type="button" class="cell sel" data-ratio="跟随原图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M5 10h14"/></svg>跟随原图</button>
+              <button type="button" class="cell" data-ratio="9:16"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="8" y="2.5" width="8" height="19" rx="1.5"/></svg>9:16</button>
+              <button type="button" class="cell" data-ratio="3:4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="3" width="11" height="18" rx="1.5"/></svg>3:4</button>
+              <button type="button" class="cell" data-ratio="16:9"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="6" width="19" height="12" rx="1.5"/></svg>16:9</button>
+              <button type="button" class="cell" data-ratio="1:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>1:1</button>
+            </div>
+          </div>
+          <div class="group">
+            <h4>画质清晰度</h4>
+            <div class="cells three" id="qualityCells">
+              <button type="button" class="cell sel" data-quality="2K (4MP)">2K <span style="opacity:.65">(4MP)</span></button>
+              <button type="button" class="cell" data-quality="4K (8MP)">4K <span style="opacity:.65">(8MP)</span></button>
+              <button type="button" class="cell" data-quality="5K (16MP)">5K <span style="opacity:.65">(16MP)</span></button>
+            </div>
+          </div>
+          <div class="group">
+            <h4>生成数量</h4>
+            <div class="cells three" id="countCells">
+              <button type="button" class="cell sel" data-count="1张">1张</button>
+              <button type="button" class="cell" data-count="2张">2张</button>
+              <button type="button" class="cell" data-count="4张">4张</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 高级微调：只留种子模式（已按最新需求去掉模型下拉与说明小字） -->
+        <div class="pop adv-pop" id="advPop" role="dialog" aria-label="高级微调">
+          <div class="pop-head"><b>高级微调</b><span>种子</span></div>
+          <div class="seg-row" role="group" aria-label="种子模式">
+            <button type="button" class="seg active" data-seed="random">随机种子</button>
+            <button type="button" class="seg" data-seed="fixed">固定种子</button>
+          </div>
+          <input class="seed-input hidden" id="seedInput" type="number" value="1489" aria-label="固定种子数值" />
+        </div>
+
+        <!-- 队列悬浮窗 -->
+        <div class="pop queue-pop" id="queuePop" role="dialog" aria-label="任务队列">
+          <div class="q-head"><b>任务队列</b><span>2 项</span></div>
+          <div class="q-row"><span class="q-dot"></span><span>图像编辑 · 图片1 + 2 张参考</span><span class="q-state">生成中</span></div>
+          <div class="q-row"><span class="q-dot wait"></span><span>文生图 · 自动推荐方案</span><span class="q-state">排队中</span></div>
+        </div>
+      </div>
+      <p class="note"><b>引擎说明：</b>本地引擎为重绘式编辑——整图按描述重新生成，靠参考图引导保留内容，不支持局部涂抹。</p>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- 假素材：内联 SVG，原型无外部资源依赖 ---------- */
+  function thumbUri(a, b) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">'
+      + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+      + '<stop stop-color="' + a + '"/><stop offset="1" stop-color="' + b + '"/></linearGradient></defs>'
+      + '<rect width="128" height="128" fill="url(#g)"/>'
+      + '<circle cx="66" cy="48" r="21" fill="rgba(255,255,255,.26)"/>'
+      + '<path d="M12 128 Q64 74 116 128" fill="rgba(255,255,255,.16)"/></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  const assets = [
+    { n: 1, kind: 'main', name: '原图', uri: thumbUri('#4d7290', '#1d3247') },
+    { n: 2, kind: 'ref', name: '服装参考', uri: thumbUri('#9a6274', '#3d2430') },
+    { n: 3, kind: 'ref', name: '场景参考', uri: thumbUri('#66855c', '#27351f') }
+  ];
+
+  function renderTrays() {
+    const main = $('mainTray'), ref = $('refTray');
+    main.innerHTML = ''; ref.innerHTML = '';
+    assets.filter(a => a.kind === 'main').forEach(a => main.appendChild(makeThumb(a)));
+    assets.filter(a => a.kind === 'ref').forEach(a => ref.appendChild(makeThumb(a)));
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'thumb-add'; add.textContent = '+';
+    add.setAttribute('aria-label', '添加参考图');
+    add.addEventListener('click', addRef);
+    ref.appendChild(add);
+  }
+  function makeThumb(a) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'thumb';
+    btn.setAttribute('aria-label', '插入 图片' + a.n + ' 到提示词');
+    btn.innerHTML = '<img src="' + a.uri + '" alt="" /><span class="num">图片' + a.n + '</span>';
+    btn.addEventListener('click', () => { focusPromptEnd(); insertToken(a.n); });
+    return btn;
+  }
+  function addRef() {
+    if (assets.filter(a => a.kind === 'ref').length >= 8) { toast('参考图最多 8 张'); return; }
+    const palette = [['#7b6da0', '#2b2740'], ['#a88457', '#3c2f20'], ['#4f8f8a', '#1e3836']];
+    const p = palette[(assets.length - 3) % palette.length];
+    assets.push({ n: assets.length + 1, kind: 'ref', name: '参考图', uri: thumbUri(p[0], p[1]) });
+    renderTrays(); toast('已添加 图片' + assets[assets.length - 1].n);
+  }
+
+  /* ---------- 提示词：素材标签 token ---------- */
+  const prompt = $('editPrompt');
+  function tokenHtml(n) {
+    return '<span class="ptok" contenteditable="false" data-tok="&lt;Picture ' + n + '&gt;">图片' + n + '</span>';
+  }
+  function focusPromptEnd() {
+    prompt.focus();
+    const r = document.createRange(); r.selectNodeContents(prompt); r.collapse(false);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  function insertToken(n) {
+    const s = window.getSelection();
+    if (!s.rangeCount || !prompt.contains(s.anchorNode)) { focusPromptEnd(); }
+    const r = window.getSelection().getRangeAt(0);
+    const span = document.createElement('span');
+    span.className = 'ptok'; span.contentEditable = 'false';
+    span.dataset.tok = '<Picture ' + n + '>'; span.textContent = '图片' + n;
+    r.insertNode(span);
+    const after = document.createRange(); after.setStartAfter(span); after.collapse(true);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(after);
+    closeMention(); toast('已插入 图片' + n + ' 引用');
+  }
+  function promptText() {
+    let out = '';
+    (function walk(node) {
+      if (node.nodeType === 3) { out += node.nodeValue; return; }
+      if (node.nodeType !== 1) return;
+      if (node.classList && node.classList.contains('ptok')) { out += node.dataset.tok; return; }
+      Array.prototype.forEach.call(node.childNodes, walk);
+      if (node.tagName === 'DIV' || node.tagName === 'P') out += '\n';
+    })(prompt);
+    return out.trim();
+  }
+  // 预填示例，让审核者直接看到标签在提示词里的显示形态
+  prompt.innerHTML = '保留人物长相与姿势，仅更换背景与光线。' + tokenHtml(1)
+    + '，服装材质参考' + tokenHtml(2) + '，背景氛围参考' + tokenHtml(3) + '。';
+
+  /* ---------- @ 提及：列表跟在 @ 后面 ---------- */
+  const mention = $('mentionPop');
+  let mentionIdx = -1;
+  function closeMention() { mention.classList.add('hidden'); mention.innerHTML = ''; mentionIdx = -1; }
+  function openMention() {
+    mention.innerHTML = assets.map((a, i) =>
+      '<div class="mention-item' + (i === mentionIdx ? ' active' : '') + '" data-i="' + i + '" role="option">'
+      + '<img src="' + a.uri + '" alt="" /><span class="m-tag">图片' + a.n + '</span>'
+      + '<span class="m-name">' + a.name + '</span></div>').join('');
+    mention.classList.remove('hidden');
+    Array.prototype.forEach.call(mention.querySelectorAll('.mention-item'), el => {
+      el.addEventListener('mousedown', e => e.preventDefault());
+      el.addEventListener('click', () => insertToken(assets[+el.dataset.i].n));
+    });
+    positionMention();
+  }
+  function positionMention() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    const wrap = $('promptWrap').getBoundingClientRect();
+    const left = Math.max(0, Math.min(r.left - wrap.left, wrap.width - 220));
+    const below = r.bottom - wrap.top + 6;
+    const above = r.top - wrap.top - mention.offsetHeight - 6;
+    mention.style.left = Math.round(left) + 'px';
+    mention.style.top = Math.round(below + mention.offsetHeight > wrap.height && above > 0 ? above : below) + 'px';
+  }
+  prompt.addEventListener('input', () => {
+    const txt = promptText();
+    const at = txt.lastIndexOf('@');
+    if (at < 0 || /[\s@]/.test(txt.slice(at + 1))) { closeMention(); return; }
+    openMention();
+  });
+  prompt.addEventListener('keydown', (e) => {
+    if (mention.classList.contains('hidden')) return;
+    const n = assets.length;
+    if (e.key === 'ArrowDown') { e.preventDefault(); mentionIdx = (mentionIdx + 1) % n; openMention(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); mentionIdx = mentionIdx <= 0 ? n - 1 : mentionIdx - 1; openMention(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); insertToken(assets[mentionIdx < 0 ? 0 : mentionIdx].n); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeMention(); }
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (!mention.classList.contains('hidden') && !mention.contains(e.target) && !prompt.contains(e.target)) closeMention();
+  });
+
+  /* ---------- 弹层：向上锚定 + 左对齐触发按钮 ---------- */
+  const toolbar = $('toolbar');
+  function closePops() {
+    document.querySelectorAll('.pop.open').forEach(p => p.classList.remove('open'));
+  }
+  function togglePop(id, btn) {
+    const pop = $(id), isOpen = pop.classList.contains('open');
+    closePops();
+    if (isOpen) return;
+    pop.classList.add('open');
+    pop.style.left = Math.max(0, Math.round(btn.offsetLeft)) + 'px';
+  }
+  [['schemePop', 'schemeTool'], ['setPop', 'setTool'], ['advPop', 'advTool'], ['queuePop', 'queueTool']]
+    .forEach(([popId, btnId]) => $(btnId).addEventListener('click', e => { e.stopPropagation(); togglePop(popId, $(btnId)); }));
+  $('tplBtn').addEventListener('click', e => { e.stopPropagation(); togglePop('tplPop', $('tplBtn')); });
+  document.addEventListener('mousedown', (e) => {
+    if (!e.target.closest('.pop') && !e.target.closest('.anchor') && !toolbar.contains(e.target)) closePops();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePops(); closeMention(); } });
+
+  /* ---------- 模板 chips ---------- */
+  const templates = [
+    '保留人物长相与姿势，仅更换背景与光线。',
+    '保持构图与主体，把背景换成雨夜霓虹街头。',
+    '保持人物与场景，把服装材质改为哑光黑色皮质。',
+    '保留画面内容，改为电影级逆光与柔和地面反光。'
+  ];
+  $('tplChips').innerHTML = templates.map((t, i) => '<button type="button" class="chip" data-i="' + i + '">' + t + '</button>').join('');
+  Array.prototype.forEach.call($('tplChips').children, btn => {
+    btn.addEventListener('click', () => {
+      prompt.innerHTML = templates[+btn.dataset.i];
+      closePops(); focusPromptEnd(); toast('已套用模板');
+    });
+  });
+
+  /* ---------- 方案库 / 参数选择 ---------- */
+  const schemes = [
+    { name: '自动推荐方案', sub: '按素材与描述自动匹配', auto: true },
+    { name: 'H3 图像编辑', sub: 'minimax_h3_image · 6 步' },
+    { name: 'H3 生图（共用）', sub: 'minimax_h3_image · 6 步' }
+  ];
+  $('schemeList').innerHTML = schemes.map((s, i) =>
+    '<div class="row-item' + (i === 0 ? ' sel' : '') + '" data-i="' + i + '" role="menuitem">'
+    + '<span class="row-ico">' + (s.auto ? 'AI' : 'M') + '</span>'
+    + '<span><span class="row-name">' + s.name + '</span><span class="row-sub">' + s.sub + '</span></span>'
+    + (s.auto ? '<span class="tag-auto">默认</span>' : '') + '</div>').join('');
+  Array.prototype.forEach.call($('schemeList').children, el => {
+    el.addEventListener('click', () => {
+      $('schemeList').querySelectorAll('.row-item').forEach(r => r.classList.remove('sel'));
+      el.classList.add('sel');
+      $('schemeLabel').textContent = schemes[+el.dataset.i].name;
+      closePops();
+    });
+  });
+  function bindCells(containerId, labelId, attr) {
+    Array.prototype.forEach.call($(containerId).querySelectorAll('.cell'), cell => {
+      cell.addEventListener('click', () => {
+        $(containerId).querySelectorAll('.cell').forEach(c => c.classList.remove('sel'));
+        cell.classList.add('sel'); $(labelId).textContent = cell.dataset[attr]; closePops();
+      });
+    });
+  }
+  bindCells('ratioCells', 'ratioLabel', 'ratio');
+  bindCells('qualityCells', 'qualityLabel', 'quality');
+  bindCells('countCells', 'countLabel', 'count');
+
+  /* ---------- 高级微调 / 生成 ---------- */
+  document.querySelectorAll('#advPop .seg').forEach(seg => {
+    seg.addEventListener('click', () => {
+      document.querySelectorAll('#advPop .seg').forEach(s => s.classList.remove('active'));
+      seg.classList.add('active');
+      $('seedInput').classList.toggle('hidden', seg.dataset.seed !== 'fixed');
+    });
+  });
+  $('genBtn').addEventListener('click', () => {
+    closePops();
+    const has = promptText().length > 0;
+    toast(has ? '已提交：图像编辑 · ' + $('countLabel').textContent + ' · ' + $('ratioLabel').textContent : '请先输入修改描述');
+  });
+
+  /* ---------- toast + 入场序列 ---------- */
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('toast'); el.textContent = msg; el.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2200);
+  }
+  renderTrays();
+  requestAnimationFrame(() => document.querySelectorAll('.reveal').forEach(el => el.classList.add('in')));
+})();
+</script>
+</body>
+</html>
