@@ -660,6 +660,14 @@
     background: rgba(255, 255, 255, 0.92); border: 1px solid var(--border);
     color: var(--red); border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600; cursor: pointer;
   }
+  /* 删除型按钮（首尾帧素材右上角）：圆形红底白叉，明确是删除而非「更换」 */
+  .dz-clear.dz-del {
+    width: 20px; height: 20px; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--red); border-color: var(--red); color: #fff;
+    font-size: 15px; line-height: 1; font-weight: 700;
+  }
+  .dz-clear.dz-del:hover { filter: brightness(1.08); }
   .meta-tag {
     font-size: 11px; color: var(--green); background: var(--green-soft);
     padding: 2px 8px; border-radius: 6px; margin-top: 4px; font-weight: 600;
@@ -1199,7 +1207,7 @@
 
   /* 合并作品卡：标题栏（名称+运行时间 左 / 图标操作 右） */
   .work-card { padding: 14px 16px; }
-  .work-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .work-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .work-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .work-name { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .run-time-tag {
@@ -2374,7 +2382,7 @@
         <!-- Submode Box B: Full H3 Omni Multi-Ref (Up to 12 images/videos/audio!) -->
         <div class="step-block hidden" id="vid-box-multiref">
           <div class="tip-inline" style="margin-bottom:8px;">
-            🧩 <b>H3 原生全模态多参：</b>可同时添加<b>多张人物/服装/场景图 + 动作/运镜视频 + 参考音频</b>（最多12个），点击下方生成的 <code class="k">&lt;Picture N&gt;</code> / <code class="k">&lt;Video N&gt;</code> 标签即可插入提示词！
+            🧩 <b>H3 原生全模态多参：</b>可同时添加<b>多张人物/服装/场景图 + 动作/运镜视频 + 参考音频</b>（最多12个），点击下方素材缩略图即可把 <code class="k">图片 N</code> / <code class="k">视频 N</code> / <code class="k">音频 N</code> 标签插入提示词！
           </div>
           <input type="file" id="file-vid-multi" accept="image/*,video/*,audio/*" multiple class="hidden" onchange="handleMultiPicked(event, 'vid-multi')" />
           <div class="ref-tray" id="tray-vid-multi"></div>
@@ -2392,8 +2400,8 @@
                   <div style="font-size:20px;">🟢</div>
                   <div style="font-size:12px;font-weight:600;">起始首帧图</div>
                 </div>
-                <img id="dz-vid-first-preview" class="hidden" />
-                <button type="button" id="dz-vid-first-clear" class="dz-clear hidden" onclick="clearUpload(event, 'vid-first')">更换</button>
+                <img id="dz-vid-first-preview" class="hidden" style="cursor:pointer;" title="点击插入「图片 1」标签到提示词" onclick="insertFrameTag(event, 'vid-first')" />
+                <button type="button" id="dz-vid-first-clear" class="dz-clear dz-del hidden" title="删除起始帧" aria-label="删除起始帧" onclick="clearUpload(event, 'vid-first')">×</button>
               </div>
               <input type="file" id="file-vid-first" accept="image/*" class="hidden" onchange="handleFilePicked(event, 'vid-first')" />
             </div>
@@ -2403,8 +2411,8 @@
                   <div style="font-size:20px;">🏁</div>
                   <div style="font-size:12px;font-weight:600;">结束尾帧图</div>
                 </div>
-                <img id="dz-vid-last-preview" class="hidden" />
-                <button type="button" id="dz-vid-last-clear" class="dz-clear hidden" onclick="clearUpload(event, 'vid-last')">更换</button>
+                <img id="dz-vid-last-preview" class="hidden" style="cursor:pointer;" title="点击插入「图片 2」标签到提示词" onclick="insertFrameTag(event, 'vid-last')" />
+                <button type="button" id="dz-vid-last-clear" class="dz-clear dz-del hidden" title="删除结束帧" aria-label="删除结束帧" onclick="clearUpload(event, 'vid-last')">×</button>
               </div>
               <input type="file" id="file-vid-last" accept="image/*" class="hidden" onchange="handleFilePicked(event, 'vid-last')" />
             </div>
@@ -3638,7 +3646,7 @@ function perfToast(msg, isErr) {
   if (!el) {
     el = document.createElement('div');
     el.id = 'perfToast';
-    el.style.cssText = 'position:fixed;top:66px;right:20px;z-index:9999;max-width:340px;padding:10px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);box-shadow:var(--shadow);font-size:12.5px;line-height:1.5;display:none;';
+    el.style.cssText = 'position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(440px,80vw);padding:10px 18px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);box-shadow:var(--shadow);font-size:12.5px;line-height:1.5;text-align:center;display:none;';
     document.body.appendChild(el);
   }
   el.textContent = msg;
@@ -4470,25 +4478,30 @@ function promptTokenThumb(tok, trayKey) {
     // standard：<Picture 1> 对应单图槽 vid-ref；未上传则没有缩略图
     const ref = STATE.uploads && STATE.uploads['vid-ref'];
     return ref && kind === 'image' && n === 1
-      ? `<img class="ptok-thumb" src="${esc(ref)}" />` : '';
+      ? `<img class="ptok-thumb" src="${esc(uploadWebUrl(ref))}" />` : '';
   }
   if (!trayKey && STATE.videoSubmode === 'fl2va') {
-    // fl2va：<Picture 1>=起始帧 vid-first，<Picture 2>=结束帧 vid-last
-    const imgs = [STATE.uploads && STATE.uploads['vid-first'], STATE.uploads && STATE.uploads['vid-last']].filter(Boolean);
-    if (kind !== 'image' || n < 1 || n > imgs.length) return '';
-    return `<img class="ptok-thumb" src="${esc(imgs[n - 1])}" />`;
+    // fl2va：固定槽位映射 <Picture 1>=起始帧 vid-first，<Picture 2>=结束帧 vid-last。
+    // 不能用 filter(Boolean) 后按位置取——只上传结束帧时数组被压缩成 1 项，
+    // <Picture 2> 会越界丢缩略图、<Picture 1> 会错误显示结束帧。固定槽位与 @ 引用编号一致。
+    if (kind !== 'image' || (n !== 1 && n !== 2)) return '';
+    const src = n === 1 ? (STATE.uploads && STATE.uploads['vid-first']) : (STATE.uploads && STATE.uploads['vid-last']);
+    return src ? `<img class="ptok-thumb" src="${esc(uploadWebUrl(src))}" />` : '';
   }
   const list = ((STATE.multiTrays && STATE.multiTrays[trayKey || 'vid-multi']) || []);
   return thumbFromList(list, kind, n);
 }
-// 从一个素材列表里按 kind + 序号找到对应缩略图
+// 从一个素材列表里按 kind + 序号找到对应缩略图。
+// 素材 URL 优先用 it.url；会话恢复等场景可能只有磁盘 path，统一走 uploadWebUrl 转换，
+// 避免出现「标签在但缩略图破图/丢失」。
 function thumbFromList(list, kind, n) {
   let p = 0, v = 0, a = 0;
   for (const it of list) {
     if (it.media_type === 'video') {
       v++;
       if (kind === 'video' && v === n) {
-        const thumbUrl = '/api/thumb?url=' + encodeURIComponent(it.url);
+        const src = uploadWebUrl(it.url || it.path || '');
+        const thumbUrl = '/api/thumb?url=' + encodeURIComponent(src);
         return `<img class="ptok-thumb" src="${esc(thumbUrl)}" alt="" />`;
       }
     } else if (it.media_type === 'audio') {
@@ -4496,25 +4509,27 @@ function thumbFromList(list, kind, n) {
       if (kind === 'audio' && a === n) return '<i class="ptok-thumb ptok-thumb-audio">♪</i>';
     } else {
       p++;
-      if (kind === 'image' && p === n) return `<img class="ptok-thumb" src="${esc(it.url)}" />`;
+      if (kind === 'image' && p === n) {
+        const src = uploadWebUrl(it.url || it.path || '');
+        return src ? `<img class="ptok-thumb" src="${esc(src)}" alt="" />` : '';
+      }
     }
   }
   return '';
 }
 /* 富文本编辑区：DOM 中标签是真实原子，光标/框选/删除零偏移。
    .value 对外仍返回纯文本（标签还原原文），所有读取/提交/缓存链路无需改动。 */
-/* 标签「显示文案」中文化：仅改渲染，data-tok 仍为 <Picture N> 原文，提交链路零改动 */
-function promptTokenLabel(tok) {
-  const t = tok.trim();
+/* 标签显示：素材标签（图片/视频/音频）统一显示中文「图片 N / 视频 N / 音频 N」，
+   视频框与图像编辑框一致；<Subject N> 是 H3 官方主体语法，按用户要求保留英文原文。
+   注意：只改显示层，data-tok 始终是英文原文，.value 读取与提交链路零改动。 */
+function promptTokenLabel(tok, trayKey) {
+  const raw = tok.trim();
+  const t = raw.toLowerCase().replace(/[\s_]/g, '');
   let m;
-  if ((m = t.match(/^<\s*Picture\s+(\d+)\s*>$/i))) return '图片' + m[1];
-  if ((m = t.match(/^@(?:图|图片|image)\s*[\d_]+$/i))) return '图片' + (t.replace(/[^\d_]/g, '').replace(/_/g, '') || '');
-  if ((m = t.match(/^<\s*Video\s+(\d+)\s*>$/i))) return '视频' + m[1];
-  if ((m = t.match(/^@(?:视频|video)\s*[\d_]+$/i))) return '视频' + (t.replace(/[^\d_]/g, '').replace(/_/g, '') || '');
-  if ((m = t.match(/^<\s*Audio\s+(\d+)\s*>$/i))) return '音频' + m[1];
-  if ((m = t.match(/^@(?:音频|audio)\s*[\d_]+$/i))) return '音频' + (t.replace(/[^\d_]/g, '').replace(/_/g, '') || '');
-  if ((m = t.match(/^<\s*Subject\s+(\d+)\s*>$/i))) return '主体' + m[1];
-  return t;
+  if ((m = t.match(/^@(?:图|图片|image)(\d+)$/)) || (m = t.match(/^<picture(\d+)>$/))) return '图片 ' + m[1];
+  if ((m = t.match(/^@(?:视频|video)(\d+)$/)) || (m = t.match(/^<video(\d+)>$/))) return '视频 ' + m[1];
+  if ((m = t.match(/^@(?:音频|audio)(\d+)$/)) || (m = t.match(/^<audio(\d+)>$/))) return '音频 ' + m[1];
+  return raw; // <Subject N> 及未知 token 保留原文
 }
 function promptTextToHtml(text, trayKey) {
   let html = '', last = 0, m;
@@ -4522,7 +4537,7 @@ function promptTextToHtml(text, trayKey) {
   while ((m = PROMPT_TOKEN_RE.exec(text)) !== null) {
     html += esc(text.slice(last, m.index));
     const tok = m[0];
-    html += `<span class="ptok ${promptTokenClass(tok)}" data-tok="${esc(tok)}" contenteditable="false">${promptTokenThumb(tok, trayKey)}${esc(promptTokenLabel(tok))}</span>`;
+    html += `<span class="ptok ${promptTokenClass(tok)}" data-tok="${esc(tok)}" contenteditable="false">${promptTokenThumb(tok, trayKey)}${esc(promptTokenLabel(tok, trayKey))}</span>`;
     last = m.index + tok.length;
   }
   html += esc(text.slice(last));
@@ -4643,6 +4658,17 @@ function onPromptEdit() {
   if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
 }
 
+/* 本地上传路径 → 浏览器可访问的 /outputs web 地址。
+   STATE.uploads[slot] 存的是 res.path（磁盘绝对路径，如 E:\...\outputs\uploads\x.jpg），
+   直接塞进 <img src> 会破图；多参 tray 存的是 res.url 所以正常。此处统一转换。 */
+function uploadWebUrl(p) {
+  if (!p) return '';
+  const s = String(p).replace(/\\+/g, '/');
+  if (/^(https?:)?\/\//i.test(s) || s.startsWith('/outputs/') || s.startsWith('data:')) return s;
+  const idx = s.lastIndexOf('outputs/');
+  return idx >= 0 ? '/' + s.slice(idx) : s;
+}
+
 /* ---------- 视频提示词 @ 提及素材列表（按当前子模式取素材） ----------
    复用富文本标签体系：插入的是 <Picture N>/<Video N>/<Audio N> 原子标签，
    与点击素材卡片插入的标签完全一致，编号规则也一致。 */
@@ -4660,11 +4686,11 @@ function vidMentionSource() {
   } else if (sub === 'fl2va') {
     const first = STATE.uploads && STATE.uploads['vid-first'];
     const last = STATE.uploads && STATE.uploads['vid-last'];
-    if (first) out.push({ tag: '<Picture 1>', name: '起始帧', media: 'image', url: first });
-    if (last) out.push({ tag: '<Picture 2>', name: '结束帧', media: 'image', url: last });
+    if (first) out.push({ tag: '<Picture 1>', name: '起始帧', media: 'image', url: uploadWebUrl(first) });
+    if (last) out.push({ tag: '<Picture 2>', name: '结束帧', media: 'image', url: uploadWebUrl(last) });
   } else {
     const ref = STATE.uploads && STATE.uploads['vid-ref'];
-    if (ref) out.push({ tag: '<Picture 1>', name: '参考图', media: 'image', url: ref });
+    if (ref) out.push({ tag: '<Picture 1>', name: '参考图', media: 'image', url: uploadWebUrl(ref) });
   }
   return out;
 }
@@ -4778,6 +4804,103 @@ function renderPromptMirror() {
   el.scrollTop = scroll;
 }
 function syncPromptMirrorScroll() { /* no-op：富文本区自身滚动 */ }
+
+/* ---------- 素材变动 → 提示词标签联动（删除即移除，替换只刷新缩略图） ----------
+   标签只记录「类型 + 序号」，没有素材 ID，因此用「变动前后同序号素材的路径是否还在」
+   来判定该序号是否仍然有效，并把幸存素材按新顺序重编号：
+     · 素材被删  -> 引用它的标签一并移除，后续同类标签前移
+     · 素材被换  -> 路径变了但槽位/序号不变，标签保留，只重绘缩略图
+     · 素材换位  -> 标签跟着素材走（旧序号 -> 新序号）
+   标签原文格式（<Picture N>/@图N/…）保持不变，提交链路零改动。 */
+function captureVideoAssets() {
+  const img = [], vid = [], aud = [];
+  const sub = STATE.videoSubmode;
+  if (sub === 'multiref') {
+    ((STATE.multiTrays && STATE.multiTrays['vid-multi']) || []).forEach(it => {
+      const id = it.path || it.url;
+      if (it.media_type === 'video') vid.push(id);
+      else if (it.media_type === 'audio') aud.push(id);
+      else img.push(id);
+    });
+  } else if (sub === 'fl2va') {
+    ['vid-first', 'vid-last'].forEach(s => { if (STATE.uploads && STATE.uploads[s]) img.push(STATE.uploads[s]); });
+  } else {
+    if (STATE.uploads && STATE.uploads['vid-ref']) img.push(STATE.uploads['vid-ref']);
+  }
+  return { image: img, video: vid, audio: aud };
+}
+function promptTokenInfo(tok) {
+  const t = String(tok || '').toLowerCase().replace(/[\s_]/g, '');
+  let m;
+  if ((m = t.match(/^@(?:图|图片|image)(\d+)$/)) || (m = t.match(/^<picture(\d+)>$/))) return { kind: 'image', n: parseInt(m[1], 10) };
+  if ((m = t.match(/^@(?:视频|video)(\d+)$/)) || (m = t.match(/^<video(\d+)>$/))) return { kind: 'video', n: parseInt(m[1], 10) };
+  if ((m = t.match(/^@(?:音频|audio)(\d+)$/)) || (m = t.match(/^<audio(\d+)>$/))) return { kind: 'audio', n: parseInt(m[1], 10) };
+  return { kind: 'subject', n: 0 };
+}
+function renumberPromptToken(tok, newN) { return String(tok).replace(/\d+/, String(newN)); }
+function remapVideoPromptTokens(before) {
+  const el = document.getElementById('vid-prompt');
+  if (!el || !el.isContentEditable || !el.dataset.richInit) return;
+  const after = captureVideoAssets();
+  const remap = { image: {}, video: {}, audio: {} };
+  Object.keys(remap).forEach(kind => {
+    after[kind].forEach((id, newIdx) => {
+      const oldIdx = before[kind].indexOf(id);
+      if (oldIdx >= 0) remap[kind][oldIdx + 1] = newIdx + 1;
+    });
+  });
+  const text = el.value || '';
+  const caret = promptCaretOffset(el);
+  const scroll = el.scrollTop;
+  let out = '', last = 0, m, changed = false;
+  // 光标锚定：按「光标之前各段的新旧长度差」平移光标，避免删标签后文本变短、
+  // 旧偏移越界导致 promptSetCaret fallback 到末尾（下一行行首）。
+  let newCaret = caret;
+  PROMPT_TOKEN_RE.lastIndex = 0;
+  while ((m = PROMPT_TOKEN_RE.exec(text)) !== null) {
+    const tok = m[0];
+    const info = promptTokenInfo(tok);
+    const r = info.kind === 'subject' ? null : remap[info.kind];
+    let repl = tok;
+    if (r) {
+      const nn = r[info.n];
+      if (nn) { if (nn !== info.n) { repl = renumberPromptToken(tok, nn); changed = true; } }
+      else { repl = ''; changed = true; }
+    }
+    const segOldStart = last;
+    let piece, segOldEnd;
+    if (repl === '') {
+      const pre = text.slice(last, m.index);
+      const spaceBefore = /[ \t]+$/.test(pre);
+      let p = m.index + tok.length;
+      let spaceAfter = false;
+      while (text[p] === ' ' || text[p] === '\t') { spaceAfter = true; p++; }
+      // 前后都有文字时留一个空格，避免「一个<Picture 1>的天空」删标签后变成「一个的天空」
+      piece = pre.replace(/[ \t]+$/, '') + ((spaceBefore && spaceAfter && out && p < text.length) ? ' ' : '');
+      segOldEnd = p;
+    } else {
+      piece = text.slice(last, m.index) + repl;
+      segOldEnd = m.index + tok.length;
+    }
+    const outBeforeLen = out.length;
+    out += piece;
+    const segNewLen = out.length - outBeforeLen;
+    const segOldLen = segOldEnd - segOldStart;
+    if (caret >= segOldEnd) {
+      newCaret += segNewLen - segOldLen;              // 该段整体在光标之前：整体平移
+    } else if (caret > segOldStart) {
+      newCaret = outBeforeLen + Math.min(segNewLen, caret - segOldStart); // 光标落在段内：按相对位置映射
+    }
+    last = segOldEnd;
+  }
+  out += text.slice(last);
+  if (!changed) return;
+  el.value = out;
+  if (STATE.videoSubPrompts) STATE.videoSubPrompts[STATE.videoSubmode] = out;
+  promptSetCaret(el, Math.max(0, Math.min(newCaret, out.length)));
+  el.scrollTop = scroll;
+  if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
 
 /* ============ 图像编辑（独立实现，复用参考生视频的素材卡片与富文本标签） ============ */
 let EDIT_PROMPT_CARET = 0;
@@ -5001,6 +5124,69 @@ function insertEditTag(tag) {
   promptSetCaret(el, s + padL.length + tag.length + padR.length);
   onEditPromptEdit();
 }
+/* ---------- 图像编辑：素材删除 -> 提示词标签联动（与视频同规则，独立编辑框/光标） ----------
+   编号规则：img-edit-main[0]=图片1，img-edit-ref[0..7]=图片2..9，合并成一个连续 image 序列。
+   删除素材时移除引用它的 <Picture N> 标签并给幸存标签重编号，光标按段长度差锚定。 */
+function captureEditAssets() {
+  const main = STATE.multiTrays['img-edit-main'] || [];
+  const refs = STATE.multiTrays['img-edit-ref'] || [];
+  return { image: [...main, ...refs].map(x => x.path || x.url) };
+}
+function remapEditPromptTokens(before) {
+  const el = document.getElementById('img-edit-prompt');
+  if (!el || !el.isContentEditable || !el.dataset.richInit) return;
+  const after = captureEditAssets();
+  const remap = {};
+  after.image.forEach((id, newIdx) => {
+    const oldIdx = before.image.indexOf(id);
+    if (oldIdx >= 0) remap[oldIdx + 1] = newIdx + 1;
+  });
+  const text = el.value || '';
+  const caret = editPromptCaretOffset(el);
+  const scroll = el.scrollTop;
+  let out = '', last = 0, m, changed = false, newCaret = caret;
+  PROMPT_TOKEN_RE.lastIndex = 0;
+  while ((m = PROMPT_TOKEN_RE.exec(text)) !== null) {
+    const tok = m[0];
+    const info = promptTokenInfo(tok);
+    let repl = tok;
+    // 图像编辑素材都是图片，只处理 image 标签；其它类型（如 Subject）保留
+    if (info.kind === 'image') {
+      const nn = remap[info.n];
+      if (nn) { if (nn !== info.n) { repl = renumberPromptToken(tok, nn); changed = true; } }
+      else { repl = ''; changed = true; }
+    }
+    const segOldStart = last;
+    let piece, segOldEnd;
+    if (repl === '') {
+      const pre = text.slice(last, m.index);
+      const spaceBefore = /[ \t]+$/.test(pre);
+      let p = m.index + tok.length;
+      let spaceAfter = false;
+      while (text[p] === ' ' || text[p] === '\t') { spaceAfter = true; p++; }
+      piece = pre.replace(/[ \t]+$/, '') + ((spaceBefore && spaceAfter && out && p < text.length) ? ' ' : '');
+      segOldEnd = p;
+    } else {
+      piece = text.slice(last, m.index) + repl;
+      segOldEnd = m.index + tok.length;
+    }
+    const outBeforeLen = out.length;
+    out += piece;
+    const segNewLen = out.length - outBeforeLen;
+    const segOldLen = segOldEnd - segOldStart;
+    if (caret >= segOldEnd) newCaret += segNewLen - segOldLen;
+    else if (caret > segOldStart) newCaret = outBeforeLen + Math.min(segNewLen, caret - segOldStart);
+    last = segOldEnd;
+  }
+  out += text.slice(last);
+  if (!changed) return;
+  el.value = out;                       // setter 用 img-edit-all：标签显示中文「图片 N」
+  if (typeof STATE.imgEditPrompt === 'string') STATE.imgEditPrompt = out;
+  EDIT_PROMPT_CARET = Math.max(0, Math.min(newCaret, out.length));
+  promptSetCaret(el, EDIT_PROMPT_CARET);
+  el.scrollTop = scroll;
+  if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
 function refreshEditPromptThumbs() {
   const el = document.getElementById('img-edit-prompt');
   if (!el) return;
@@ -5060,8 +5246,11 @@ async function handleEditFilePicked(ev, trayKey) {
   if (skipped.length) alert('以下素材未添加：\n· ' + skipped.join('\n· '));
 }
 function removeEditItem(trayKey, idx) {
+  const before = captureEditAssets();
   STATE.multiTrays[trayKey].splice(idx, 1);
   renderEditTray(trayKey);
+  // 删素材 -> 提示词里引用它的标签一并移除/重编号（内部已重绘中文标签与光标）
+  remapEditPromptTokens(before);
   refreshEditPromptThumbs();
   if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
 }
@@ -5145,6 +5334,14 @@ function toggleCustomAudioBox() {
   if (del) del.classList.toggle('hidden', !(isCustom && STATE.uploads['vid-audio-file']));
 }
 
+// 首尾帧：点击已上传的起始帧/结束帧预览图，插入对应的中文标签到视频提示词框。
+// 起始帧固定 <Picture 1>、结束帧固定 <Picture 2>，与 @ 引用编号、缩略图映射一致。
+// 阻止冒泡，避免触发 dropzone 的 triggerUpload 误重新上传。
+function insertFrameTag(ev, slot) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  const tag = slot === 'vid-last' ? '<Picture 2>' : '<Picture 1>';
+  insertTagIntoInput('vid-prompt', tag);
+}
 function insertTagIntoInput(inputId, tag) {
   const el = document.getElementById(inputId);
   if (!el) return;
@@ -5937,6 +6134,10 @@ function triggerUpload(slot) { document.getElementById(`file-${slot}`).click(); 
 
 function clearUpload(ev, slot) {
   ev.stopPropagation();
+  const sub = STATE.videoSubmode;
+  const vidSlots = sub === 'fl2va' ? ['vid-first', 'vid-last'] : ['vid-ref'];
+  const before = (sub === 'standard' || sub === 'fl2va') && vidSlots.indexOf(slot) >= 0
+    ? captureVideoAssets() : null;
   STATE.uploads[slot] = '';
   document.getElementById(`file-${slot}`).value = '';
   document.getElementById(`dz-${slot}-empty`).classList.remove('hidden');
@@ -5947,6 +6148,8 @@ function clearUpload(ev, slot) {
   if (slot === 'vid-ref') updateVideoAutoModelAndHint();
   if (slot === 'swap-role') { STATE.swapAiRoleDone = false; setSwapAiNote(''); }
   if (slot === 'swap-video') STATE.swapAiTargetDone = false;
+  // 删除视频素材 -> 提示词里引用它的标签一并移除/重编号
+  if (before) remapVideoPromptTokens(before);
 }
 
 async function handleFilePicked(ev, slot) {
@@ -5979,6 +6182,10 @@ async function uploadFile(file, slot) {
       STATE.swapAiTargetDone = false;
       maybeAutoAnalyzeSwap();
     }
+    // 替换视频素材：标签保留（序号不变），只重绘缩略图
+    if (slot === 'vid-ref' || slot === 'vid-first' || slot === 'vid-last') {
+      if (typeof renderPromptMirror === 'function') renderPromptMirror();
+    }
   } catch (e) { alert(`上传失败: ${e.message}`); }
 }
 
@@ -5986,10 +6193,20 @@ async function uploadFile(file, slot) {
   const input = document.getElementById(`file-${slot}`);
   const dz = input ? input.previousElementSibling : null;
   if (!dz) return;
-  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+  // 关键1：预览图默认可被浏览器原生拖拽（复制 ghost image），会抢走 dropzone 的拖放，
+  // 让用户以为在「复制」素材。禁用后拖放落到 dropzone 上，走 uploadFile 覆盖 = 替换。
+  const preview = document.getElementById(`dz-${slot}-preview`);
+  if (preview) preview.setAttribute('draggable', 'false');
+  dz.addEventListener('dragover', e => {
+    e.preventDefault();
+    // 关键2：光标显示「移动/替换」而非默认的「复制」+
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    dz.classList.add('dragover');
+  });
   dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
   dz.addEventListener('drop', e => {
     e.preventDefault(); dz.classList.remove('dragover');
+    // 拖入文件=替换当前槽位素材（uploadFile 直接覆盖 STATE.uploads[slot]），不是新增素材
     if (e.dataTransfer.files && e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0], slot);
   });
 });
@@ -6085,12 +6302,16 @@ async function uploadMultiFiles(files, trayKey) {
     }
   }
   renderMultiTray(trayKey);
+  // 新增素材不改已有标签，但已有标签的缩略图需按最新列表重绘
+  if (trayKey === 'vid-multi' && typeof renderPromptMirror === 'function') renderPromptMirror();
   if (skipped.length) alert('以下素材未添加：\n· ' + skipped.join('\n· '));
 }
 
 function removeMultiItem(trayKey, idx) {
+  const before = trayKey === 'vid-multi' ? captureVideoAssets() : null;
   STATE.multiTrays[trayKey].splice(idx, 1);
   renderMultiTray(trayKey);
+  if (before) remapVideoPromptTokens(before);
 }
 
 function renderMultiTray(trayKey) {
@@ -6179,9 +6400,11 @@ function onTrayDrop(ev, trayKey, idx) {
   if (from === idx || from == null) return;
   const list = STATE.multiTrays[trayKey];
   if (!list || from < 0 || from >= list.length || idx < 0 || idx >= list.length) return;
+  const before = trayKey === 'vid-multi' ? captureVideoAssets() : null;
   const moved = list.splice(from, 1)[0];
   list.splice(idx, 0, moved);
   renderMultiTray(trayKey);
+  if (before) remapVideoPromptTokens(before);
   if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
 }
 function onTrayDragEnd(ev) {
@@ -6679,6 +6902,22 @@ async function submitVideo() {
 // ==================== Task & Stage ====================
 function cancelCurrentTask() { api('/api/task/cancel', { method: 'POST' }).catch(() => {}); }
 
+// ===== 展示区标题：统一按任务阶段设置，避免各阶段文案错乱 / 完成后卡在「生成中」 =====
+// 阶段文案：空闲 📺成片预览 / 排队 ⏳排队中 / 生成中 ⏳生成中 / 完成 ✅作品名 / 失败 ⚠️生成失败
+// 所有标题写入都走这里，禁止其它地方直接改 stageTitle 的 textContent。
+function setStageTitle(phase, name) {
+  const el = document.getElementById('stageTitle');
+  if (!el) return;
+  switch (phase) {
+    case 'running':  el.textContent = '⏳ 生成中'; break;
+    case 'waiting':  el.textContent = '⏳ 排队中'; break;
+    case 'done':     el.textContent = '✅ ' + (name || '成片预览'); break;
+    case 'failed':   el.textContent = '⚠️ 生成失败'; break;
+    case 'idle':
+    default:         el.textContent = '📺 成片预览'; break;
+  }
+}
+
 // 生成中视图：显示 HUD 进度、隐藏成品区域（模型加载/生成时中间框不允许显示任何成片）
 // 注意：轮询回调不得切换用户当前视图（如正在看宝典/作品库），否则会被反复踢走
 function showGeneratingView(label) {
@@ -6689,8 +6928,8 @@ function showGeneratingView(label) {
   STATE.hudPinnedBottom = true;
   // 不隐藏 stageBox：它撑起 stage-wrap 的高度，覆盖层 absolute inset:0 完全盖住成品
   document.getElementById('stageMiniTools')?.classList.add('hidden');
-  // 生成中标题不再叫"成片预览"
-  document.getElementById('stageTitle').textContent = '⏳ 生成中.....';
+  // 生成中标题统一走 setStageTitle（阶段=running）
+  setStageTitle('running');
   document.getElementById('runTimeTag')?.classList.add('hidden');
   // 生成中展示右上角「完整日志 + 停止」，隐藏成品相关操作
   const acts = document.getElementById('stageActions');
@@ -6714,8 +6953,8 @@ function updateTaskBanner(t) {
   document.getElementById('taskSpinner').classList.toggle('hidden', !t.running);
   document.getElementById('cancelTaskBtn').classList.toggle('hidden', !t.running);
 
-  const title = document.getElementById('taskTitle'); // 可能不存在（已合并到 stageTitle）
   // 生成进度提示行已移除：用空对象兜底，让下方 prog.textContent 赋值静默失效
+  // 展示区标题统一由 setStageTitle 管理（原 taskTitle 元素已合并到 stageTitle）
   const prog = document.getElementById('taskProgress') || { set textContent(v) {} };
 
   // 仅"生成类"任务显示生成中视图（下载/修环境等仍走日志抽屉）
@@ -6733,21 +6972,32 @@ function updateTaskBanner(t) {
   }
   STATE.lastTaskSignature = sig;
 
+  // 标题统一按阶段设置：每次轮询都重算，避免完成后卡在「生成中」
   if (t.running) {
-    if (!STATE.currentStageUrl && title) title.textContent = `⚡ 正在处理：${t.title}`;
+    if (genTask) setStageTitle('running');
     prog.textContent = t.progress_text || '执行中...';
   } else if (t.last_error) {
-    if (!STATE.currentStageUrl && title) title.textContent = `⚠️ 执行未完成：${t.title || ''}`;
-    prog.textContent = `⚠️ ${t.last_error}`;
-    if (!STATE.logDismissedByUser && STATE.sessionTaskStarted) showLogPanel();
+    // 仅本次会话由用户发起过任务时才显示失败。后端 TASKS.last_error 是进程级状态，
+    // 前端重连/重启窗口后仍残留上次会话的错误，此时必须回到空闲，不能一开程序就报「生成失败」。
+    if (STATE.sessionTaskStarted) {
+      setStageTitle('failed');
+      prog.textContent = `⚠️ ${t.last_error}`;
+      if (!STATE.logDismissedByUser) showLogPanel();
+    } else {
+      setStageTitle('idle');
+    }
   } else if (t.last_result && t.last_result.url) {
+    setStageTitle('done', t.last_result.name || '');
     prog.textContent = `✅ 已完成 · 成片已展示在下方，同时自动保存在 outputs 文件夹`;
     if (STATE.lastRenderedUrl !== t.last_result.url) {
       STATE.lastRenderedUrl = t.last_result.url;
       renderStage(t.last_result);
     }
   } else {
-    if (!STATE.currentStageUrl && title) title.textContent = '🟢 准备就绪';
+    // 无结果时：若队列里还有 waiting/queued 任务显示「排队中」，否则回到空闲标题
+    const hasWaiting = (QUEUE_STATE?.items || []).some(x =>
+      x.status === 'waiting' || x.status === 'queued');
+    setStageTitle(hasWaiting ? 'waiting' : 'idle');
   }
 
   if (STATE.wasRunning && !t.running) {
@@ -6798,7 +7048,7 @@ function paintStage(item) {
   const playBtn = document.getElementById('syncPlayBtn');
   const pauseBtn = document.getElementById('syncPauseBtn');
   const rtTag = document.getElementById('runTimeTag');
-  document.getElementById('stageTitle').textContent = item.name || '成片预览';
+  setStageTitle('done', item.name || '');
   acts.classList.remove('hidden');
 
   // 运行时间标签：显示媒体时长（视频几秒）。生图作品没有"时长"概念，
@@ -7248,7 +7498,7 @@ function syncTogglePause() {
 function resetStageEmpty() {
   STATE.currentStageUrl = '';
   STATE.currentStageItem = null;
-  document.getElementById('stageTitle').textContent = '📺 成片预览';
+  setStageTitle('idle');
   document.getElementById('stageActions').classList.add('hidden');
   document.getElementById('stageMiniTools').classList.add('hidden');
   document.getElementById('runTimeTag').classList.add('hidden');
