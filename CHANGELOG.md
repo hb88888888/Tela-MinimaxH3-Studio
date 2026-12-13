@@ -17,6 +17,8 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+## [1.5.2] - 2026-12-13
+
 ### Changed
 
 - 内置引擎从 v0.5.19（cu134）升级至 v0.5.20（cu128）：换用官方 CUDA 12.8 构建，兼容 R570+ 老驱动（cu134 需 R580+），移除 cu134 专属 DLL 与废弃的 h3.dll（v0.5.20 已将 h3 命名空间重命名为 tela），更新 tela.version；开发版 bin/ 已替换并通过 doctor 与中文路径多参视频渲染回归测试（Win32 1113 崩溃已修复）
@@ -362,7 +364,10 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.2...HEAD
+[1.5.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.1...v1.5.2
+[1.5.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.2.4...v1.2.5
