@@ -2987,7 +2987,7 @@ def api_performance() -> dict[str, Any]:
 
 # ==================== 版本检查更新 ====================
 # 两类版本：客户端（本项目，含 Electron 壳）与 Tela 主程序（上游引擎）
-CLIENT_VERSION = "1.5.0"                                # 当前客户端版本
+CLIENT_VERSION = "1.5.1"                                # 当前客户端版本
 UPDATE_REPO = "hb88888888/Tela-MinimaxH3-Studio"        # 客户端更新仓库
 LOCAL_VERSION = CLIENT_VERSION                          # 兼容旧调用
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
@@ -5213,18 +5213,9 @@ def _worker_gen_video(req: VideoGenReq, cfg: dict[str, Any], vram_tier: str) -> 
     if prompt != _before_purity:
         TASKS.log("已注入画面限定句：可见帧只有物理场景，台词仅属音轨（防止字幕烧录）")
 
-    # 提交前硬拦截（对齐 8899 comfy_mcp_http.py）：
-    # H3 会把六段正文里的中文（<d> 台词除外）直接烧成画面字幕。
-    # 用户没明确要求字幕时，画面必须干净 —— 含中文正文一律拒绝提交，
-    # 逼调用方（LibTV Agent / 网页用户）把正文改成英文，台词原文保留在 <d>[Chinese]。
-    if has_cjk_outside_dialogue(prompt):
-        raise RuntimeError(
-            "提示词六段正文含中文（<d> 台词除外），MiniMax H3 会把中文烧成画面字幕，已阻止生成。"
-            "请把 subject_definitions / summary / retention_analysis / detailed_description / "
-            "overall_soundscape / non_diegetic_music 六段正文全部改写成英文；"
-            "只有角色台词原文保留在 <d>[Chinese] ...</d> 里（不翻译、不改写）。"
-            "若用户确实要求画面出现某个招牌/标题文字，才用英文双引号逐字写出。"
-        )
+    # 提交前中文正文提示（不阻断）：输入框允许中文/英文自由输入，正文照常提交给引擎。
+    # H3 可能把正文中文当画面文字烧成字幕；此处只记风险提示，由 validate_h3_prompt 输出，
+    # 不再抛错拦截。台词仍只属于音轨，画面限定句 ensure_visual_purity 已在前一步注入。
 
     # 提交前校验（对齐 8899）：胡言乱语/乱码字幕/角色名误当台词的风险提示
     _prompt_warns = validate_h3_prompt(prompt)

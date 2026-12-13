@@ -506,6 +506,11 @@
     background: var(--primary-soft); border: 1px solid var(--border);
     padding: 2px 7px; border-radius: 6px;
   }
+  .mention-item .m-thumb-ico {
+    width: 36px; height: 36px; flex: none; border-radius: 5px;
+    background: var(--primary-soft); color: var(--primary);
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+  }
   .mention-empty { padding: 12px; text-align: center; font-size: 12px; color: var(--muted); }
   .prompt-editor .prompt-input.prompt-edit:empty::before {
     content: attr(data-placeholder); color: #94a3b8; pointer-events: none;
@@ -677,6 +682,9 @@
     border-radius: 9px; padding: 4px;
     box-shadow: 0 1px 3px rgba(15,23,42,0.04);
   }
+  .ref-item[draggable="true"] { cursor: grab; }
+  .ref-item.dragging { opacity: .45; }
+  .ref-item.drag-over { outline: 2px solid var(--primary); outline-offset: 1px; background: var(--primary-soft); }
   .ref-item img, .ref-item video, .ref-audio-thumb {
     width: 70px; height: 70px; object-fit: cover; border-radius: 6px; background: #0f172a;
     display: block; cursor: pointer;
@@ -2411,7 +2419,8 @@
             <button type="button" class="v2-mini hidden" id="aiBtn-video" onclick="aiAssistPrompt('video')" title="AI 看参考图写完整提示词：多参自动写六段式并标好 &lt;Picture N&gt; / &lt;Subject N&gt;，首尾帧自动写过渡；没有参考图时扩写草稿">🤖 AI 写提示词</button>
           </div>
           <div class="prompt-editor">
-            <div id="vid-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="提示：多参模式下说明每个参考素材的角色（如：<Picture 1> 的侠客与 <Picture 2> 的少女在 <Picture 3> 的竹林里并肩拔剑）；加中文引号可对口型说话" oninput="onPromptEdit()" onpaste="onPromptPaste(event)"></div>
+            <div id="vid-prompt" class="prompt-input prompt-edit" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="提示：多参模式下说明每个参考素材的角色（如：<Picture 1> 的侠客与 <Picture 2> 的少女在 <Picture 3> 的竹林里并肩拔剑）；输入 @ 可唤起素材列表；加中文引号可对口型说话" oninput="onPromptEdit()" onpaste="onPromptPaste(event)" onkeydown="onVidMentionKeydown(event)"></div>
+            <div id="vid-mention-popup" class="mention-popup hidden"></div>
           </div>
           <div class="chips" id="vid-chips">
             <span class="chip" data-subs="multiref" onclick="setVal('vid-prompt', 'Medium cinematic shot. The young man in <Picture 1> and the white-robed girl in <Picture 2> stand facing each other in the ancient courtyard of <Picture 3>, the girl smiles and begins to speak. Gentle night breeze and guqin music. <d>[Chinese] 好久不见。</d>')">👥 多参双人对手戏</span>
@@ -3310,7 +3319,7 @@
         <div class="settings-section-hd">版本信息</div>
         <div class="dev-ver-row">
           <div>
-            <div class="dev-ver-num">当前版本 <code id="devClientVer">v1.5.0</code></div>
+            <div class="dev-ver-num">当前版本 <code id="devClientVer">v1.5.1</code></div>
             <div class="dev-ver-hint" id="devVerHint">版本更新请到「⬆️ 版本更新」栏目查看</div>
           </div>
           <button class="btn" id="devCheckBtn" onclick="setSettingsTab('update')">前往版本更新</button>
@@ -4605,6 +4614,14 @@ function initRichPromptEditor() {
     configurable: true, get() { return promptCaretOffset(this); }
   });
   el.setSelectionRange = function (start, end) { promptSetCaret(this, start); };
+  // 点击 @ 弹层以外区域时关闭视频提及列表
+  document.addEventListener('mousedown', (ev) => {
+    if (!VID_MENTION.open) return;
+    const popup = document.getElementById('vid-mention-popup');
+    if (popup && popup.contains(ev.target)) return;
+    if (el.contains(ev.target)) return;
+    closeVidMention();
+  });
   // 点击 contenteditable=false 的标签原子时，浏览器会把光标卡在原子内部导致无法输入。
   // 拦截 mousedown，把光标显式落到标签之后，保证任何位置都能继续打字。
   el.addEventListener('mousedown', (ev) => {
@@ -4622,7 +4639,118 @@ function initRichPromptEditor() {
 function onPromptEdit() {
   const el = document.getElementById('vid-prompt');
   if (el && STATE.videoSubPrompts) STATE.videoSubPrompts[STATE.videoSubmode] = el.value;
+  if (typeof updateVidMention === 'function') updateVidMention();
   if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
+
+/* ---------- 视频提示词 @ 提及素材列表（按当前子模式取素材） ----------
+   复用富文本标签体系：插入的是 <Picture N>/<Video N>/<Audio N> 原子标签，
+   与点击素材卡片插入的标签完全一致，编号规则也一致。 */
+let VID_MENTION = { open: false, start: -1, query: '', items: [], idx: -1 };
+function vidMentionSource() {
+  const sub = STATE.videoSubmode;
+  const out = [];
+  if (sub === 'multiref') {
+    let p = 0, v = 0, a = 0;
+    (STATE.multiTrays && STATE.multiTrays['vid-multi'] || []).forEach((it) => {
+      if (it.media_type === 'video') { v++; out.push({ tag: '<Video ' + v + '>', name: '视频' + v, media: 'video', url: it.url }); }
+      else if (it.media_type === 'audio') { a++; out.push({ tag: '<Audio ' + a + '>', name: '音频' + a, media: 'audio', url: '' }); }
+      else { p++; out.push({ tag: '<Picture ' + p + '>', name: '图片' + p, media: 'image', url: it.url }); }
+    });
+  } else if (sub === 'fl2va') {
+    const first = STATE.uploads && STATE.uploads['vid-first'];
+    const last = STATE.uploads && STATE.uploads['vid-last'];
+    if (first) out.push({ tag: '<Picture 1>', name: '起始帧', media: 'image', url: first });
+    if (last) out.push({ tag: '<Picture 2>', name: '结束帧', media: 'image', url: last });
+  } else {
+    const ref = STATE.uploads && STATE.uploads['vid-ref'];
+    if (ref) out.push({ tag: '<Picture 1>', name: '参考图', media: 'image', url: ref });
+  }
+  return out;
+}
+function closeVidMention() {
+  VID_MENTION.open = false; VID_MENTION.start = -1; VID_MENTION.idx = -1; VID_MENTION.query = '';
+  const p = document.getElementById('vid-mention-popup');
+  if (p) { p.classList.add('hidden'); p.innerHTML = ''; }
+}
+function positionVidMention(p) {
+  const el = document.getElementById('vid-prompt');
+  if (!el || VID_MENTION.start < 0) return;
+  const editor = el.closest('.prompt-editor') || el.parentElement;
+  if (!editor) return;
+  const er = editor.getBoundingClientRect();
+  const ar = editMentionAtRect(el, VID_MENTION.start);
+  const pw = p.offsetWidth || 160, ph = p.offsetHeight || 120;
+  let left = (ar.left || 0) - er.left;
+  let top = (ar.bottom || er.height) - er.top + 6;
+  if (left + pw > er.width) left = Math.max(0, er.width - pw);
+  if (left < 0) left = 0;
+  if (top + ph > er.height && ar.top - er.top > ph) top = (ar.top - er.top) - ph - 6;
+  p.style.left = Math.round(left) + 'px';
+  p.style.top = Math.round(top) + 'px';
+}
+function renderVidMention() {
+  const p = document.getElementById('vid-mention-popup');
+  if (!p) return;
+  p.classList.remove('hidden');
+  const q = VID_MENTION.query.trim().toLowerCase();
+  const all = vidMentionSource();
+  const list = q ? all.filter(it => (it.name || '').toLowerCase().indexOf(q) >= 0 || it.tag.replace(/[\s<>]/g, '').toLowerCase().indexOf(q.replace(/[\s<>]/g, '')) >= 0) : all;
+  VID_MENTION.items = list;
+  if (!list.length) { p.innerHTML = '<div class="mention-empty">当前模式没有可引用的素材</div>'; positionVidMention(p); return; }
+  if (VID_MENTION.idx >= list.length) VID_MENTION.idx = -1;
+  p.innerHTML = list.map((it, i) => {
+    const thumb = it.media === 'image' && it.url
+      ? '<img src="' + esc(it.url) + '" alt="" />'
+      : (it.media === 'video' && it.url ? '<img src="/api/thumb?url=' + encodeURIComponent(it.url) + '" alt="" />' : '<span class="m-thumb-ico">' + (it.media === 'audio' ? '♪' : '▣') + '</span>');
+    return '<div class="mention-item' + (i === VID_MENTION.idx ? ' active' : '') + '" data-i="' + i + '" '
+      + 'onmousedown="event.preventDefault()" onclick="applyVidMention(' + i + ')">'
+      + thumb + '<span class="m-name">' + esc(it.name) + '</span></div>';
+  }).join('');
+  positionVidMention(p);
+}
+function updateVidMention() {
+  const el = document.getElementById('vid-prompt');
+  if (!el) return;
+  const text = el.value;
+  const caret = el.selectionStart == null ? text.length : el.selectionStart;
+  const before = text.slice(0, caret);
+  const at = before.lastIndexOf('@');
+  if (at < 0) { if (VID_MENTION.open) closeVidMention(); return; }
+  const frag = before.slice(at + 1);
+  if (/[\s@]/.test(frag)) { if (VID_MENTION.open) closeVidMention(); return; }
+  VID_MENTION.open = true; VID_MENTION.start = at; VID_MENTION.query = frag;
+  renderVidMention();
+}
+function applyVidMention(i) {
+  const el = document.getElementById('vid-prompt');
+  const it = VID_MENTION.items[i];
+  if (!el || !it || VID_MENTION.start < 0) return;
+  const text = el.value;
+  const caret = el.selectionStart == null ? text.length : el.selectionStart;
+  const start = VID_MENTION.start;
+  if (caret < start) { closeVidMention(); return; }
+  const before = text.slice(0, start), after = text.slice(caret);
+  const padL = before && !before.endsWith(' ') ? ' ' : '';
+  const padR = after && !after.startsWith(' ') ? ' ' : '';
+  el.value = before + padL + it.tag + padR + after;
+  el.focus({ preventScroll: true });
+  promptSetCaret(el, start + padL.length + it.tag.length + padR.length);
+  closeVidMention();
+  onPromptEdit();
+}
+function onVidMentionKeydown(e) {
+  if (!VID_MENTION.open) return;
+  const n = VID_MENTION.items.length;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault(); if (n) { VID_MENTION.idx = (VID_MENTION.idx + 1) % n; renderVidMention(); }
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault(); if (n) { VID_MENTION.idx = VID_MENTION.idx <= 0 ? (n - 1) : (VID_MENTION.idx - 1); renderVidMention(); }
+  } else if (e.key === 'Enter' || e.key === 'Tab') {
+    if (n) { e.preventDefault(); applyVidMention(VID_MENTION.idx < 0 ? 0 : VID_MENTION.idx); }
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); closeVidMention();
+  }
 }
 function onPromptPaste(e) {
   const el = document.getElementById('vid-prompt');
@@ -4636,9 +4764,20 @@ function onPromptPaste(e) {
   promptSetCaret(el, s + text.length);
   onPromptEdit();
 }
-// 兼容旧调用：富文本区自身即渲染层，无需镜像层与滚动同步
-function renderPromptMirror() { /* no-op: contenteditable 原生渲染 */ }
-function syncPromptMirrorScroll() { /* no-op */ }
+// 素材增删/换位后重刷提示词标签：用当前纯文本重新 set 一次 value，
+// 富文本 setter 会按最新 STATE.multiTrays 重算每个 <Picture N>/<Video N> 标签的缩略图与编号。
+// 标签原文（data-tok）不变，提交链路零改动；仅重绘 DOM，并还原光标与滚动位置。
+function renderPromptMirror() {
+  const el = document.getElementById('vid-prompt');
+  if (!el || !el.isContentEditable || !el.dataset.richInit) return;
+  const text = el.value;                 // getter：把 DOM 还原成纯文本
+  const caret = promptCaretOffset(el);   // 记住光标偏移
+  const scroll = el.scrollTop;
+  el.value = text;                       // setter：按最新素材重建标签 DOM
+  promptSetCaret(el, Math.min(caret, text.length));
+  el.scrollTop = scroll;
+}
+function syncPromptMirrorScroll() { /* no-op：富文本区自身滚动 */ }
 
 /* ============ 图像编辑（独立实现，复用参考生视频的素材卡片与富文本标签） ============ */
 let EDIT_PROMPT_CARET = 0;
@@ -5984,28 +6123,71 @@ function renderMultiTray(trayKey) {
       vCount++;
       tag = `<Video ${vCount}>`;
       cornerCls = 'ref-corner-video'; cornerTxt = `视频${vCount}`;
-      thumb = `<video src="${esc(it.url)}#t=0.2" muted preload="metadata" onmousedown="event.preventDefault()" onclick="insertTagIntoInput('${targetInput}', '${tag}')" title="点击插入 ${esc(tag)}"></video>`;
+      thumb = `<video src="${esc(it.url)}#t=0.2" muted preload="metadata" draggable="false" onclick="insertTagIntoInput('${targetInput}', '${tag}')" title="点击插入 ${esc(tag)}"></video>`;
     } else if (it.media_type === 'audio') {
       aCount++;
       tag = `<Audio ${aCount}>`;
       cornerCls = 'ref-corner-audio'; cornerTxt = `音频${aCount}`;
-      thumb = `<div class="ref-audio-thumb" onmousedown="event.preventDefault()" onclick="insertTagIntoInput('${targetInput}', '${tag}')" title="点击插入 ${esc(tag)}">🎵</div>`;
+      thumb = `<div class="ref-audio-thumb" draggable="false" onclick="insertTagIntoInput('${targetInput}', '${tag}')" title="点击插入 ${esc(tag)}">🎵</div>`;
     } else {
       pCount++;
       tag = `<Picture ${pCount}>`;
       cornerCls = 'ref-corner-img'; cornerTxt = `图片${pCount}`;
-      thumb = `<img src="${esc(it.url)}" onmousedown="event.preventDefault()" onclick="insertTagIntoInput('${targetInput}', '${tag}')" title="点击插入 ${esc(tag)}" />`;
+      thumb = `<img src="${esc(it.url)}" draggable="false" onclick="insertTagIntoInput('${targetInput}', '${tag}')" title="点击插入 ${esc(tag)}" />`;
     }
+    const draggable = (trayKey === 'vid-multi' || trayKey === 'img-multi')
+      ? ` draggable="true" data-idx="${idx}" ondragstart="onTrayDragStart(event,'${trayKey}',${idx})" ondragover="onTrayDragOver(event)" ondragleave="onTrayDragLeave(event)" ondrop="onTrayDrop(event,'${trayKey}',${idx})" ondragend="onTrayDragEnd(event)" title="点击插入 ${esc(tag)} · 拖动可调整顺序"`
+      : ` title="点击插入 ${esc(tag)}"`;
     return `
-      <div class="ref-item">
+      <div class="ref-item"${draggable}>
         ${thumb}
         <span class="ref-corner ${cornerCls}">${cornerTxt}</span>
         <button type="button" class="ref-del" title="移除" onclick="removeMultiItem('${trayKey}', ${idx})">×</button>
       </div>`;
   }).join('') + addCard;
   if (trayKey === 'swap-extra') syncSwapPromptPreview();
-  // 上传/删除素材后刷新提示词标签里的缩略图
+  // 上传/删除/换位素材后刷新提示词标签里的缩略图
   if (trayKey === 'vid-multi' && typeof renderPromptMirror === 'function') renderPromptMirror();
+}
+
+/* ---------- 素材卡片拖拽换位（多参 tray） ---------- */
+let TRAY_DRAG = null;
+function onTrayDragStart(ev, trayKey, idx) {
+  TRAY_DRAG = { trayKey: trayKey, idx: idx };
+  if (ev.dataTransfer) {
+    ev.dataTransfer.effectAllowed = 'move';
+    try { ev.dataTransfer.setData('text/plain', String(idx)); } catch (e) {}
+  }
+  const item = ev.currentTarget;
+  if (item) setTimeout(() => item.classList.add('dragging'), 0);
+}
+function onTrayDragOver(ev) {
+  if (!TRAY_DRAG) return;
+  ev.preventDefault();
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+  ev.currentTarget.classList.add('drag-over');
+}
+function onTrayDragLeave(ev) {
+  ev.currentTarget.classList.remove('drag-over');
+}
+function onTrayDrop(ev, trayKey, idx) {
+  ev.preventDefault();
+  ev.currentTarget.classList.remove('drag-over');
+  if (!TRAY_DRAG || TRAY_DRAG.trayKey !== trayKey) return;
+  const from = TRAY_DRAG.idx;
+  TRAY_DRAG = null;
+  if (from === idx || from == null) return;
+  const list = STATE.multiTrays[trayKey];
+  if (!list || from < 0 || from >= list.length || idx < 0 || idx >= list.length) return;
+  const moved = list.splice(from, 1)[0];
+  list.splice(idx, 0, moved);
+  renderMultiTray(trayKey);
+  if (typeof scheduleUiStateSave === 'function') scheduleUiStateSave();
+}
+function onTrayDragEnd(ev) {
+  if (ev.currentTarget) ev.currentTarget.classList.remove('dragging');
+  document.querySelectorAll('.ref-item.drag-over').forEach(el => el.classList.remove('drag-over'));
+  TRAY_DRAG = null;
 }
 
 async function handleAudioFilePicked(ev) {
