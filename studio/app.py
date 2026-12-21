@@ -44,6 +44,7 @@ from studio.h3_prompt_format import (
     ensure_visual_purity,
     format_h3_ref_prompt_auto,
     has_cjk_outside_dialogue,
+    strip_stale_handoff,
     validate_h3_prompt,
 )
 
@@ -5213,6 +5214,13 @@ def _worker_gen_video(req: VideoGenReq, cfg: dict[str, Any], vram_tier: str) -> 
     if prompt != _before_purity:
         TASKS.log("已注入画面限定句：可见帧只有物理场景，台词仅属音轨（防止字幕烧录）")
 
+    # 12-15 新增：清理末镜头"定格交接给下一镜"矛盾句（分段拼接旧思路残留）。
+    # 中台一次成型、没有下一镜可交接，写它会让收尾定格、衔接生硬跳变。
+    # 只清 detailed_description 末镜，Hard cut 等用户明确要的切镜指令一律不动。
+    prompt, _did_strip = strip_stale_handoff(prompt)
+    if _did_strip:
+        TASKS.log("已清理末镜定格交接句（held freeze-frame / hand-off to next shot）→ 改为自然平滑收尾，避免衔接跳变")
+
     # 提交前中文正文提示（不阻断）：输入框允许中文/英文自由输入，正文照常提交给引擎。
     # H3 可能把正文中文当画面文字烧成字幕；此处只记风险提示，由 validate_h3_prompt 输出，
     # 不再抛错拦截。台词仍只属于音轨，画面限定句 ensure_visual_purity 已在前一步注入。
@@ -5221,6 +5229,9 @@ def _worker_gen_video(req: VideoGenReq, cfg: dict[str, Any], vram_tier: str) -> 
     _prompt_warns = validate_h3_prompt(prompt)
     for _w in _prompt_warns:
         TASKS.log("⚠ 提示词风险：" + _w)
+
+    # 12-15 决策：胡言乱语改由提示词源头规范解决（MCP instructions + validate 风险警告），
+    # 不在程序内部硬拦截——避免人声词表误伤正常中文生成。此处只保留风险提示，照常提交。
 
     if submode == "fl2va":
         help_txt = _get_tela_render_help()
@@ -5571,8 +5582,15 @@ def _apply_workflow_to_req(req) -> None:
         req.engine = engine
     if wf.get("checkpoint") and req.checkpoint in ("auto", "", None):
         req.checkpoint = wf["checkpoint"]
-    if wf.get("loras") and not req.loras:
-        req.loras = wf["loras"]
+    # 12-15 修复：预设显式声明 loras（含空列表）时，方案为唯一权威，覆盖一切外部值。
+    # 两个真实 bug：① 旧写法 `if wf.get("loras")` 对空列表为假 → req.lora 保持 auto
+    # → 被 resolve_auto 塞进第一个 ref2va LoRA（pika 2步草稿），与内置 8 步 turbo 冲突发脏；
+    # ② 批量路径表单的 vid-lora 下拉残留旧值（如 pika 2step），经 overrides 传成具体
+    # lora 文件名，即使方案配零 LoRA 也照挂不误。故只要方案显式声明 loras，
+    # 就强制用方案值、单 lora 一律置 none（多 LoRA 走 wf-loras 列表，避免重复叠加）。
+    if "loras" in wf:
+        req.loras = wf["loras"] or []
+        req.lora = "none"
     elif wf.get("lora") and req.lora in ("auto", "none", "", None):
         req.lora = wf["lora"]
     given = req.model_fields_set if hasattr(req, "model_fields_set") else set()

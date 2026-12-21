@@ -2084,8 +2084,8 @@
                 <span class="label-sm">换人主模型</span>
                 <select id="swap-ckpt"></select>
               </div>
-              <div style="display:none;">
-                <span class="label-sm">加速 LoRA（已接入）</span>
+              <div>
+                <span class="label-sm">加速 LoRA（默认不用，避免换人身份被 LoRA 带偏）</span>
                 <select id="swap-lora"></select>
               </div>
             </div>
@@ -2435,6 +2435,7 @@
             <span class="chip" data-subs="multiref" onclick="setVal('vid-prompt', 'The character in <Picture 1> wears the costume from <Picture 2>, fully reproducing the camera movement and action rhythm of <Video 1>, with natural lighting and refined details.')">👗 多参人物+服装+运镜</span>
             <span class="chip" data-subs="standard,multiref" onclick="setVal('vid-prompt', 'Locked medium close-up shot. The character in <Picture 1> looks gently at the camera and begins to speak. Soft breeze stirs the hair, with light guqin music in the background. <d>[Chinese] 山高路远，这一程我陪你走完。</d>')">🗣️ 开口说台词</span>
             <span class="chip" data-subs="standard,multiref" onclick="setVal('vid-prompt', 'Wide aerial shot. A white-robed swordsman stands alone on a snowy mountain peak, cloak fluttering in the gale, howling wind and snow. Cuts sharply to an extreme close-up of his eyes as he suddenly opens them and draws the sword, with a crisp metallic ring.')">🎬 || 双分镜切镜</span>
+            <span class="chip" data-subs="standard,multiref" onclick="setVal('vid-prompt', '[Shot 1] Wide aerial shot of a lone figure on a snowy mountain peak, slow push-in as the cloak flutters in the gale. [Shot 2] At 00:02.500, the camera continues the same motion into an extreme close-up of his eyes as he opens them and draws the sword — a smooth match move carries over, no hard cut, no freeze-frame. Howling wind and snow throughout.')">🎞️ 多镜头丝滑承接</span>
             <span class="chip" data-subs="fl2va" onclick="setVal('vid-prompt', 'Continuous smooth camera motion transitioning from the first frame to the last frame, with natural physical changes and lighting evolution, synchronized ambient sound.')">🎞️ 首尾帧丝滑过渡</span>
           </div>
         </div>
@@ -3542,6 +3543,11 @@ async function restoreUiState() {
         const el = document.getElementById(id);
         if (el && typeof el.value !== 'undefined') el.value = st.form[id];
       });
+      // 迁移：旧缓存里 swap-lora 的 auto 是隐藏控件时期的隐式默认值，
+      // 恢复它会让「没填 LoRA」再次偷偷挂上 pika。重置为 none；
+      // 用户确实要加速时可在界面主动重选 auto，不影响其显式选择权。
+      const cachedSwapLora = document.getElementById('swap-lora');
+      if (cachedSwapLora && cachedSwapLora.value === 'auto') cachedSwapLora.value = 'none';
     }
     // 复选框
     if (st.checks) {
@@ -5721,8 +5727,8 @@ function populateSelects(models) {
 
   const allH3Loras = loras.filter(l => l.role !== 'codecopsd');
   fillSel('swap-lora', [
-    { v: 'auto', t: '🤖 自动匹配 Ref2VA 加速 LoRA (默认)' },
-    { v: 'none', t: '🚫 不使用 LoRA (跑 25 步原生采样)' },
+    { v: 'none', t: '🚫 不使用 LoRA (默认，原生采样)' },
+    { v: 'auto', t: '🤖 自动匹配 Ref2VA 加速 LoRA' },
     ...allH3Loras.map(l => ({ v: l.filename, t: `${l.filename} [${l.role}]` }))
   ]);
   fillSel('vid-lora', [
@@ -6735,7 +6741,7 @@ async function submitSwap() {
   const base = {
     workflow: (typeof wfCollectCurrent === 'function' && wfCollectCurrent('swap') || {}).workflow || '',
     checkpoint: ckpt,
-    lora: document.getElementById('swap-lora').value || 'auto',
+    lora: document.getElementById('swap-lora').value || 'none',
     use_codecopsd: document.getElementById('swap-codecopsd').checked,
     role_image: STATE.uploads['swap-role'],
     extra_ref_images: STATE.multiTrays['swap-extra'].map(x => x.path),
@@ -8216,6 +8222,15 @@ function wfFillAdvanced(kind, w) {
   if (steps != null && steps !== '') {
     const sid = kind === 'image' ? 'img-steps' : kind === 'video' ? 'vid-steps' : 'swap-steps';
     const se = document.getElementById(sid); if (se) se.value = steps;
+  }
+  // 12-15 修复：方案显式声明 loras 时，单 LoRA 下拉框必须同步成 none，
+  // 否则下拉框里残留的旧值（如 pika 2step）会经 overrides 覆盖方案配置，
+  // 导致"方案配零 LoRA 却仍挂上 pika"。多 LoRA 走 wf-loras 独立列表，
+  // 单 lora 下拉必须让位；只有方案没有 loras 键时才保留 auto/用户选择。
+  if (w && 'loras' in w) {
+    const loraId = kind === 'image' ? 'img-lora' : kind === 'video' ? 'vid-lora' : 'swap-lora';
+    const le = document.getElementById(loraId);
+    if (le) le.value = 'none';
   }
 }
 function wfCardTags(w) {

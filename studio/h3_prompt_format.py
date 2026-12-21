@@ -86,11 +86,104 @@ _PARAM_NOISE_RE = re.compile(
 _SILENT_CLAUSE = ("remains completely silent with lips naturally closed, no dialogue, "
                   "no narration, and no vocal sounds")
 
+# 12-15 新增：无词发声（怒吼/喊叫/欢呼）是独立第三类，既不是 <d> 台词、也不是静默。
+# 旧格式化器只认 <d>/引号，把"无词怒吼"判成无对话 → 强塞 completely silent + no vocal sounds。
+# 于是正文让角色张嘴露齿怒吼、约束又让他闭嘴不出声，矛盾指令逼 H3 自己编词
+# （实测 S4 爽点镜音轨冒出"若英志是啊！"）。这类镜头只允许无词发声，禁止可辨识话语。
+_VOCAL_ACTION_RE = re.compile(
+    r"\b(?:roar\w*|shout\w*|yell\w*|scream\w*|exclaim\w*|cheer\w*|howl\w*|bellow\w*|gasp\w*|"
+    r"cry|cries|cried|crying|call(?:s|ed|ing)?\s+out|"
+    r"let(?:s|ting)?\s+(?:out|loose)\s+(?:a\s+)?(?:roar|shout|cry|scream|yell)\w*|"
+    r"wordless\s+(?:shout|roar|cry|vocal)\w*|non-?lexical\s+(?:vocal|sound)\w*|"
+    r"non-?verbal\s+vocal(?:ization)?s?)"
+    r"|怒吼|嘶吼|呐喊|欢呼|惊呼|喊叫|吼叫|叫喊|大喊|大叫|吼声|喊声"
+)
+# 只排除紧贴发声词的否定（no shout / without shouting / never roars），
+# 不把 "no speech / no narration" 误当否定——它们否的是话语，不是无词喊叫。
+_VOCAL_NEGATION_RE = re.compile(
+    r"(?:no|without|not|never|does\s*n[o']?t|did\s*n[o']?t|stop(?:s|ped)?|cease(?:s|d)?)\s+"
+    r"(?:\w+\s+){0,2}$",
+    re.I,
+)
+_WORDLESS_VOCAL_CLAUSE = (
+    "may utter only a wordless, non-lexical vocal sound exactly as described "
+    "(no intelligible words, no dialogue and no narration); the mouth moves only "
+    "for that sound and closes afterwards"
+)
+
+
+def has_wordless_vocal(text) -> bool:
+    """正文（<d> 台词除外）是否明确安排了无词人声动作（怒吼/喊叫/欢呼）。
+
+    这是独立于「<d> 台词」「静默」的第三类：角色张嘴发声但不出可辨识词语。
+    命中后格式化器不能再注入 completely silent / no vocal sounds，否则指令自相矛盾、
+    H3 会凭空编一句无意义台词（实测 S4 爽点镜冒出"若英志是啊！"）。
+    """
+    stripped = _D_TAG_RE.sub(" ", str(text or ""))
+    for m in _VOCAL_ACTION_RE.finditer(stripped):
+        pre = stripped[max(0, m.start() - 40):m.start()]
+        if _VOCAL_NEGATION_RE.search(pre):
+            continue
+        return True
+    return False
+
 
 def has_cjk_outside_dialogue(text) -> bool:
     """六段正文里除 <d> 台词外是否还有中文（中文叙述会诱发 H3 烧字幕）。"""
     stripped = _D_TAG_RE.sub(" ", str(text or ""))
     return bool(re.search(r"[\u4e00-\u9fff]", stripped))
+
+
+# 12-15 决策：原「中文正文 + 可辨识人声词」内部硬拦截（has_cjk_with_vocal_sfx）已撤销。
+# 胡言乱语改由提示词源头规范解决：MCP instructions 引导 Agent 写英文正文 + 非语义化人声描述，
+# validate_h3_prompt 只记风险警告、不阻断提交。避免词表误伤正常中文生成。
+
+# 12-15 新增：末镜头"定格交接给下一镜"是分段拼接旧思路残留。中台一次成型、没有下一镜，
+# 写它会让最后一镜定格、衔接生硬跳变。清理这类矛盾句，但不动 Hard cut（用户明确切镜时保留）。
+# 两步替换：① 删掉"交接给下一镜"整句（兼容 hand-off / hand off、有无破折号）；
+# ② 把"ending on a held freeze-frame:"前缀换成连续承接句，保留其后的画面描述。
+_HANDOFF_TAIL_RE = re.compile(
+    r"\s*[—–\-]{0,2}\s*this\s+final\s+held\s+frame\s+is\s+the\s+hand[\s\-]?off\s+to\s+the\s+next\s+shot\s*\.?",
+    re.I,
+)
+_FREEZE_HEAD_RE = re.compile(
+    r"\bending\s+on\s+a\s+held\s+freeze-frame\s*:\s*",
+    re.I,
+)
+_FREEZE_BARE_RE = re.compile(
+    r"\b(?:a\s+)?held\s+freeze-frame\b",
+    re.I,
+)
+
+
+def strip_stale_handoff(text) -> tuple:
+    """清理末镜定格交接矛盾句，返回 (清理后文本, 是否改动)。
+
+    只处理 detailed_description 里最后一个 [Shot N] 段（末镜）；
+    Hard cut 等切镜指令一律不动——用户明确要切镜时保留。
+    """
+    t = str(text or "")
+    if not t or "freeze" not in t.lower() and "hand" not in t.lower():
+        return t, False
+    m = re.search(r"(?ms)^detailed_description\s*:\s*(.*?)(?=^[a-z_]+\s*:|\Z)", t)
+    if not m:
+        return t, False
+    block = m.group(1)
+    # 定位最后一个 [Shot N] 段，只在其中清理
+    shots = list(re.finditer(r"\[Shot\s*\d+\]", block))
+    if not shots:
+        return t, False
+    start = shots[-1].start()
+    head, tail = block[:start], block[start:]
+    orig = tail
+    tail = _HANDOFF_TAIL_RE.sub("", tail)
+    tail = _FREEZE_HEAD_RE.sub("the motion continues smoothly as ", tail)
+    tail = _FREEZE_BARE_RE.sub("a smooth continuous motion", tail)
+    tail = re.sub(r"\s{2,}", " ", tail)
+    if tail == orig:
+        return t, False
+    new_block = head + tail
+    return t[:m.start(1)] + new_block + t[m.end(1):], True
 
 
 def ensure_visual_purity(text) -> str:
@@ -189,7 +282,10 @@ def format_h3_ref_prompt_auto(prompt, duration=None, n_images=1):
         except (TypeError, ValueError):
             total = 0.0
 
-        detail, speaker, any_dialogue = [], 0, False
+        detail, speaker, any_dialogue, any_wordless = [], 0, False, False
+        # 全文级判断：无词发声常写在 [Audio]/动作段，未必落在含 <d> 的镜头里；
+        # 用整段 clean 判断，保证只要有一处安排了怒吼，就不会给任何镜头误塞完全静默。
+        wordless_global = has_wordless_vocal(clean)
         for i, seg in enumerate(shots):
             d_tags = _D_TAG_RE.findall(seg)
             seg_no_d = _D_TAG_RE.sub(" ", seg)
@@ -203,6 +299,9 @@ def format_h3_ref_prompt_auto(prompt, duration=None, n_images=1):
             body = re.sub(r"[\s，,。;；：:]+$", "", body)
             has_dialogue = bool(d_tags or quotes)
             any_dialogue = any_dialogue or has_dialogue
+            # 无 <d> 台词但正文安排了无词怒吼 → 不能塞"完全静默/no vocal sounds"
+            seg_wordless = (not has_dialogue) and wordless_global
+            any_wordless = any_wordless or seg_wordless
 
             if i == 0:
                 head = "[Shot 1]"
@@ -223,6 +322,9 @@ def format_h3_ref_prompt_auto(prompt, duration=None, n_images=1):
             if has_dialogue:
                 parts.append("After speaking, the character closes the mouth and remains "
                              "quiet until the next shot.")
+            elif seg_wordless:
+                # 无词发声：允许嘴动出声，但明确禁止可辨识话语，避免 H3 自己编词
+                parts.append("<Subject 1> %s." % _WORDLESS_VOCAL_CLAUSE)
             else:
                 parts.append("<Subject 1> %s." % _SILENT_CLAUSE)
             detail.append(" ".join(parts))
@@ -244,12 +346,20 @@ def format_h3_ref_prompt_auto(prompt, duration=None, n_images=1):
         summary = "[reference generation] A %d-shot clip lasting %s" % (n, dur_txt)
         if any_dialogue:
             summary += ", with dialogue delivered by the on-screen subjects"
+        elif any_wordless:
+            summary += ", with wordless vocal sounds and no spoken dialogue"
         summary += "."
-        overall = ("Ambient room tone, faint breaths and physical sounds are audible "
-                   "throughout; the spoken lines belong to the audio track only."
-                   if any_dialogue else
-                   "Only ambient room tone and faint breaths are audible; no character speaks, "
-                   "no dialogue and no narration occur.")
+        if any_dialogue:
+            overall = ("Ambient room tone, faint breaths and physical sounds are audible "
+                       "throughout; the spoken lines belong to the audio track only.")
+        elif any_wordless:
+            # 无词怒吼场景：只说"没有可辨识话语/台词/旁白"，不再写 no character speaks
+            overall = ("Ambient room tone, sound design and the described wordless vocal "
+                       "sounds are audible; no intelligible speech, no dialogue and no "
+                       "narration occur.")
+        else:
+            overall = ("Only ambient room tone and faint breaths are audible; no character speaks, "
+                       "no dialogue and no narration occur.")
 
         out = "\n\n".join([
             "subject_definitions:\n" + subj,
@@ -266,7 +376,10 @@ def format_h3_ref_prompt_auto(prompt, duration=None, n_images=1):
 
 # ---- 提交前校验：对齐 8899 comfy_mcp_http.py 的胡言乱语/字幕防护 ----
 _SILENT_MARK_RE = re.compile(
-    r"silent|no dialogue|no vocal|lips\s+(?:remain|stay|naturally)\s+closed|静默|闭嘴|不说话|无台词",
+    r"silent|no dialogue|no vocal|lips\s+(?:remain|stay|naturally)\s+closed|静默|闭嘴|不说话|无台词"
+    # 无词发声约束也算"已安排声音"：它明写了 no intelligible words / no dialogue，
+    # 不该再被下面第 2 道警告误报成"既没台词也没静默"。
+    r"|wordless|non-?lexical|no\s+intelligible|no\s+character\s+speaks",
     re.I,
 )
 
@@ -298,6 +411,18 @@ def validate_h3_prompt(prompt) -> list:
             "'<Subject N> remains completely silent with lips naturally closed, no dialogue, no narration, no vocal sounds.'"
         )
 
+    # 2b. 正文安排了无词怒吼/喊叫，却又写"完全静默/no vocal sounds" → 指令自相矛盾
+    #     （格式化器已自动修正此冲突；这道警告兜住"用户/方案库直接提交完整六段"的路径）
+    if has_wordless_vocal(text) and re.search(
+        r"completely\s+silent|no\s+vocal\s+sounds|no\s+character\s+speaks", text, re.I
+    ):
+        warns.append(
+            "提示词正文安排了无词发声（roar/shout/cheer），却同时写了『completely silent / "
+            "no vocal sounds / no character speaks』。让角色张嘴怒吼又禁止出声，H3 会自己编出"
+            "无意义台词（实测冒出『若英志是啊！』）。请只写「wordless, non-lexical vocal sound, "
+            "no intelligible words, no dialogue, no narration」，不要写完全静默。"
+        )
+
     # 3. 英文 <d> 台词多半是角色名被误当台词（H3 会真的念出来）
     for d in _D_TAG_RE.findall(text):
         if re.search(r"\[English\]", d, re.I):
@@ -307,6 +432,13 @@ def validate_h3_prompt(prompt) -> list:
                 "角色名只能写在 <Subject N> 描述里，绝不进 <d>，台词请用中文原文 <d>[Chinese] ...</d>。"
             )
             break
+
+    # 5. 末镜"定格交接给下一镜"→ 中台一次成型没有下一镜，会让收尾定格、衔接生硬跳变
+    if re.search(r"held\s+freeze-frame|hand-?off\s+to\s+the\s+next\s+shot", text, re.I):
+        warns.append(
+            "提示词含『定格交接/held freeze-frame / hand-off to the next shot』；中台一次成型、不存在下一镜可交接，"
+            "写它会让最后一镜定格、衔接生硬跳变。请改成镜头间动作/运镜连续承接的自然过渡；若确实要定格结尾请明确说明。"
+        )
 
     # 4. 台词集中在前段、后面长时间空场 → H3 会自己编台词填时间（实测中文胡言乱语）
     #    抽查 detailed_description 里最后一个 <d> 所在镜头 vs 最后一个镜头的起始时间。

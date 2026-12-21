@@ -17,6 +17,23 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+### Added
+
+- 提交前自动清理末镜「定格交接给下一镜」矛盾句：`h3_prompt_format.py` 新增 `strip_stale_handoff()`，把 `ending on a held freeze-frame ... the hand-off to the next shot` 改为连续承接的自然收尾并保留原有画面描述（兼容 hand-off / hand off、有无破折号）；不动用户明确要的 Hard cut；`app.py` 在六段格式化后接入；`validate_h3_prompt` 加残留警告；7 组场景单测 + 真实产物验证通过
+- 胡言乱语改由提示词源头规范治理，不在程序内部硬拦截：MCP instructions 明确要求英文正文 + 非语义化人声描述（indistinct distant crowd murmur, no intelligible words），让 Agent 在写提示词时就规避 H3 把模糊人声具象成无意义中文台词（实测冒出「好，一起加油！」）；`validate_h3_prompt` 只记风险警告、不阻断提交，中文正文照常生成，避免内部词表误伤正常中文视频。
+- 修复 S4 爽点镜等「无词怒吼」场景人物胡言乱语：音轨实测冒出听不懂的『若英志是啊！』，根因是 `format_h3_ref_prompt_auto()` 只把 `<d>`/引号当对话，把正文明确要求的 wordless roar/shout 误判为无对话，强塞 `completely silent ... no vocal sounds` + `no character speaks`，与张嘴怒吼指令矛盾逼 H3 自己编词。`h3_prompt_format.py` 新增 `has_wordless_vocal()` 与 `_WORDLESS_VOCAL_CLAUSE`，格式化改为三分支（台词/无词发声/真静默）；无词发声注入「允许非语义化发声、禁止可辨识话语」约束，音景不再写死禁声；`validate_h3_prompt` 加矛盾警告兜住完整六段路径；MCP instructions 补「无词怒吼别写静默」规范。18 组场景验证全过（含真实 S4 原始提示词、纯静默/台词/否定式/上一轮中文拦截回归）
+
+### Changed
+
+- MCP 桥接 instructions 修正过时文案：`tela_mcp_bridge.py` 4 处「中文正文会被服务端直接拒绝提交」改为真实规则（仅记录风险警告、不阻断提交），并新增非语义化人声写法规范 `indistinct distant crowd murmur, no intelligible words`，让 Agent 不再写出会触发胡言乱语的提示词
+- MCP 桥接 instructions 新增多镜头衔接规范：镜头间默认连续平滑承接动作/运镜，仅用户明确要切镜时才写硬切；严禁『held freeze-frame / hand-off to the next shot』定格交接句（中台一次成型、没有下一镜可交接，写它会让收尾定格、衔接生硬跳变）；AI 写提示词 system prompt 与工具 description 同步；前端新增「🎞️ 多镜头丝滑承接」chip（保留原「双分镜切镜」chip 供明确切镜场景）
+
+### Fixed
+
+- 修复自定义方案 `loras: []` 被当成「未指定」而偷偷塞入自动 LoRA：`_apply_workflow_to_req` 原用 `if wf.get("loras")` 判断，空列表为假导致 `req.lora` 保持默认 `auto`，`resolve_auto_checkpoint_and_lora` 随即挑出目录里第一个 ref2va LoRA（实测是 `pika_h3_flex_turbo_2step_draft_ref2va` 2步草稿版）。内置 8 步 turbo 的 Sulphur3 被叠加 2 步草稿 LoRA 后画面发脏。改为 `if "loras" in wf`：预设显式空列表时把 `req.lora` 置 `none` 阻断自动挑选，渲染命令变为 `--lora none`；非空列表与用户显式指定 lora 的行为不变。5 组场景验证通过（含 pika/image/旧 lora 键方案回归、用户显式 lora 保留）
+- 修复批量路径表单残留 LoRA 覆盖自定义方案：界面 `vid-lora` 下拉框残留旧值（如 pika 2step）经 `submitVideoQueue → overrides → VideoGenReq.lora` 传成具体文件名，此前 `_apply_workflow_to_req` 只在 lora 为 auto/空时才由方案接管，导致方案配零 LoRA 仍照挂 pika。改为方案显式声明 `loras` 时方案为唯一权威：强制 `req.loras = 方案值`、`req.lora = none`（多 LoRA 走 wf-loras 列表、单 lora 让位避免叠加）；前端 `wfFillAdvanced` 选方案时同步把单 LoRA 下拉置 none，双端一致。6 组场景验证全过（残留 pika 值被覆盖 + pika/image/旧 lora 键方案回归）；端到端批量接口复现 17:48 场景确认渲染命令为 `--lora none`
+- 修复视频换人模式「未填 LoRA 却自动挂上 pika」：换人界面的加速 LoRA 下拉框此前被 `display:none` 隐藏且默认值为 `auto`，用户无从选择，`resolve_auto_checkpoint_and_lora` 在 auto 下挑出目录首个 ref2va LoRA（实测 `pika_h3_flex_ref2va_v1_bf16`），换机甲时身份被 6 步草稿 LoRA 带偏。改为显示该下拉框、默认项从 `auto` 调整为 `none`，「不填」即不加载 LoRA；用户主动选 auto 仍保留加速能力。另修 UI 状态缓存迁移：`restoreUiState` 会把旧缓存里的 `swap-lora=auto` 原样写回，抵消默认项改动，故在恢复表单后把该值的 auto 重置为 none；`submitSwap` 的空值兜底由 `|| 'auto'` 改为 `|| 'none'`。Python 语法 + 前端 JS 语法（node --check）+ LoRA 解析三分支逻辑复现 + Playwright 无头浏览器实测（控件可见、值为 none、页面零错误、截图确认）验证通过
+
 ## [1.5.2] - 2026-12-13
 
 ### Changed
