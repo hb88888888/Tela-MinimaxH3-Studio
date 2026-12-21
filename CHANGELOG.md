@@ -17,6 +17,8 @@
 
 > 新改动追加在这里（按 Added / Changed / Fixed / Removed 分类，每条一行）。
 
+## [1.5.3] - 2026-12-22
+
 ### Added
 
 - 提交前自动清理末镜「定格交接给下一镜」矛盾句：`h3_prompt_format.py` 新增 `strip_stale_handoff()`，把 `ending on a held freeze-frame ... the hand-off to the next shot` 改为连续承接的自然收尾并保留原有画面描述（兼容 hand-off / hand off、有无破折号）；不动用户明确要的 Hard cut；`app.py` 在六段格式化后接入；`validate_h3_prompt` 加残留警告；7 组场景单测 + 真实产物验证通过
@@ -381,7 +383,8 @@
 
 ---
 
-[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.2...HEAD
+[Unreleased]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.3...HEAD
+[1.5.3]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/hb88888888/Tela-MinimaxH3-Studio/compare/v1.4.0...v1.5.0
